@@ -1,0 +1,33 @@
+# managed-by: soit (stack {{.Name}})
+name: {{.ProjectName}}-{{.Name}}
+
+services:
+  odoo:
+    image: odoo:{{.OdooVersion}}
+    container_name: odoo-{{.Name}}
+    restart: unless-stopped
+    environment:
+      HOST: db
+      USER: {{.PostgresUser}}
+      PASSWORD: ${POSTGRES_PASSWORD}
+    env_file:
+      - ../../.env
+    volumes:
+      - ./odoo.conf:/etc/odoo/odoo.conf:ro
+      - ./addons:/mnt/extra-addons:ro
+      - ./data:/var/lib/odoo
+    networks:
+      shared:
+        aliases:
+          - odoo-{{.Name}}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8069/web/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+networks:
+  shared:
+    external: true
+    name: {{.ProjectName}}_shared

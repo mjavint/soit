@@ -1,0 +1,83 @@
+# managed-by: soit (odoo-tls {{.Domain}})
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {{.Domain}};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name {{.Domain}};
+
+    ssl_certificate     /etc/letsencrypt/live/{{.CertName}}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{.CertName}}/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    access_log /dev/stdout;
+    error_log  /dev/stderr;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    proxy_cookie_flags session_id samesite=lax secure;
+
+    proxy_read_timeout    720s;
+    proxy_connect_timeout 720s;
+    proxy_send_timeout    720s;
+
+    proxy_set_header Host              $http_host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host  $http_host;
+
+    client_header_buffer_size   4k;
+    large_client_header_buffers 4 64k;
+    client_max_body_size        1G;
+
+    resolver 127.0.0.11 valid=30s ipv6=off;
+    set $odoo_backend "odoo-{{.Stack}}:8069";
+    set $odoo_ws      "odoo-{{.Stack}}:8072";
+
+    location / {
+        proxy_redirect off;
+        proxy_pass http://$odoo_backend;
+    }
+
+    location /websocket {
+        proxy_pass http://$odoo_ws;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+    }
+
+    location /longpolling {
+        proxy_pass http://$odoo_ws;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+    }
+
+    location ~* /web/static/ {
+        proxy_cache_valid 200 90m;
+        proxy_buffering on;
+        expires 864000;
+        proxy_pass http://$odoo_backend;
+    }
+
+    gzip              on;
+    gzip_min_length   1100;
+    gzip_buffers      4 32k;
+    gzip_vary         on;
+    gzip_types        text/css text/less text/plain text/xml application/xml
+                      application/json application/javascript application/pdf
+                      image/jpeg image/png;
+}

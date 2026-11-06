@@ -1,0 +1,15 @@
+# Binaries
+/bin/
+/dist/
+/soit
+
+# Test and coverage artifacts
+*.test
+coverage.out
+coverage.html
+
+# Local tool state
+/.soit/
+
+# macOS
+.DS_Store

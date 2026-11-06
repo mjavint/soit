@@ -1,0 +1,4 @@
+# managed-by: soit (certificate reload)
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/{{.EveryMinutes}} * * * * root mkdir -p {{dir .LogPath | shquote}} && {{.Binary | shquote}} cert reload-if-changed --quiet --root {{.Root | shquote}} >> {{.LogPath | shquote}} 2>&1
