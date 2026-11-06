@@ -98,10 +98,6 @@ func (a *App) DNS() *dns.Verifier {
 	return dns.New(0)
 }
 
-func (a *App) OdooImage() string {
-	return "odoo:" + a.Cfg.OdooVersion
-}
-
 // ReloadNginx reloads nginx when it is running. Used after cert operations.
 func (a *App) ReloadNginx(ctx context.Context) error {
 	m := a.Nginx()

@@ -11,6 +11,9 @@ same contract:
 Re-running a command with the same inputs performs no writes and no nginx
 reloads.
 
+> **Referencia completa de argumentos y flags:** [`USAGE.md`](USAGE.md)
+> (sintaxis, defaults, contexto y ejemplos por comando).
+
 ---
 
 ## Install
@@ -23,6 +26,10 @@ make install        # $GOBIN/soit
 
 Requires Go 1.27+ (the module pins `go 1.27.3`; older toolchains download it
 automatically when `GOTOOLCHAIN=auto`).
+
+Binarios precompilados (Linux/macOS/Windows, amd64/arm64) desde los tags
+`v*` vía goreleaser, y artefactos `soit-windows-*` en cada run de CI
+(`.github/workflows/ci.yml`).
 
 Runtime requirements: Docker with the Compose plugin. No `dig`, `date -d`,
 `xargs -r`, `tac` or `rsync` is needed.
@@ -43,9 +50,14 @@ So both `cd odoo-infra && soit doctor` and `cd odoo-stack && soit doctor` work.
 Precedence: **flags > environment > `.env` > defaults**.
 
 Recognized keys: `PROJECT_NAME`, `POSTGRES_USER`, `POSTGRES_PASSWORD`,
-`PG_VERSION`, `ODOO_VERSION`, `ACME_EMAIL`. Also `SOIT_ROOT`,
+`PG_VERSION`, `ACME_EMAIL`. Also `SOIT_ROOT`,
 `SOIT_PUBLIC_IP`, `SOIT_ODOO_ADMIN_PASSWD` and `SOIT_AUTH_PASSWORD` where
 relevant.
+
+The Odoo version is **not** an infra `.env` value. It is a per-instance
+argument (`--odoo-version`) so different stacks can run different Odoo
+releases (the pinned `odoo:<version>` image in each
+`stacks/<name>/docker-compose.yml` is the source of truth once created).
 
 Secrets are never printed: `soit config show` redacts every key containing
 `PASSWORD`, `SECRET`, `TOKEN`, `PRIVATE` or `API_KEY`.
@@ -70,8 +82,8 @@ soit config validate
 | `soit stack pull\|update\|build` | Image maintenance; `update` recreates only projects whose image IDs changed |
 | `soit stack exec <stack> <service> -- <cmd...>` | Run a command inside a service |
 | `soit stack compose <infra\|stack> <args...>` | Escape hatch to `docker compose` |
-| `soit instance create <domain>` | Converge stack + database + TLS + nginx + health |
-| `soit instance status [stack]` / `list` | DNS, database, certificate and health summary |
+| `soit instance create <domain> --odoo-version <ver>` | Converge stack + database + TLS + nginx + health (version is a required per-instance argument) |
+| `soit instance status [stack]` / `list` | DNS, database, Odoo version, certificate and health summary |
 | `soit cert list\|status [--check]` | Certificate inventory |
 | `soit cert issue <domain> [--bootstrap]` | Request a certificate only when needed |
 | `soit cert renew [domain] [--simulate]` | Renew; `--simulate` runs certbot `--dry-run` |
@@ -123,10 +135,14 @@ backed up, even without the marker.
 ## Instance creation
 
 ```bash
-soit instance create odoo18.example.com
-soit instance create odoo18.example.com --dry-run
-soit instance create odoo18.example.com --skip-dns --skip-challenge   # private/staging
+soit instance create odoo18.example.com --odoo-version 18.0
+soit instance create odoo18.example.com --odoo-version 18.0 --dry-run
+soit instance create odoo17c.example.com --odoo-version 17.0 --skip-dns --skip-challenge   # private/staging
 ```
+
+`--odoo-version` is required and pins the `odoo:<version>` image in the new
+stack's `docker-compose.yml`. It is an argument, not a `.env` value, so one
+infra can host e.g. a 17.0 stack and an 18.0 stack side by side.
 
 Steps, all skipped when already satisfied:
 
@@ -159,8 +175,9 @@ soit db restore dbs/backup.zip --db test --filestore=skip --no-chown
 * Success is verified by counting tables; the last log lines are shown on
   failure. Logs live in `.soit/logs/restore-*.log`.
 * The filestore is synced file by file; ownership is detected from the Odoo
-  image (`uid/gid` of `odoo`), with a warning and exact `chown` command when
-  not running as root.
+  image (`uid/gid` of `odoo:<version>`; version comes from `--odoo-version`
+  or is inferred from the target stack's compose file), with a warning and
+  exact `chown` command when not running as root.
 * `odoo.conf` is converged to the new `db_name`; Odoo is restarted only when
   the config changed; health is verified.
 

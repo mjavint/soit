@@ -226,13 +226,15 @@ reloads nginx when the configuration actually changed.
 
 Configuration precedence: flags > environment (known keys, SOIT_ROOT,
 SOIT_PUBLIC_IP) > .env > defaults.
+The Odoo version is a per-instance argument (--odoo-version); it is never
+read from the infra .env, so different stacks can run different releases.
 The tool locates docker-compose.infra.yml automatically from any directory
 inside the repository, or via --root/SOIT_ROOT.
 
 Common flows:
   soit doctor
   soit stack up
-  soit instance create odoo18.example.com
+  soit instance create odoo18.example.com --odoo-version 18.0
   soit service expose pgadmin.example.com --backend pgadmin:80 --auth-basic
   soit cert renew --simulate
   soit db restore dbs/backup.zip --db ydr_prod --stack ydrsoluciones

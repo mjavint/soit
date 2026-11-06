@@ -23,7 +23,6 @@ const (
 	DefaultProjectName  = "odoo-infra"
 	DefaultPostgresUser = "odoo"
 	DefaultPgVersion    = "16"
-	DefaultOdooVersion  = "17.0"
 )
 
 var keyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -38,7 +37,6 @@ type Config struct {
 	PostgresUser     string
 	PostgresPassword string
 	PgVersion        string
-	OdooVersion      string
 	ACMEEmail        string
 	PublicIP         string
 }
@@ -66,9 +64,12 @@ func Load(root, envFile, publicIP string) (*Config, error) {
 
 	// Known keys are also read from the process environment when the file is
 	// missing, so CI can configure the tool without writing secrets to disk.
+	// Note: Odoo version is intentionally NOT read from .env/environment; it
+	// is a per-instance argument (--odoo-version) so different stacks can run
+	// different Odoo releases.
 	for _, key := range []string{
 		"PROJECT_NAME", "POSTGRES_USER", "POSTGRES_PASSWORD", "PG_VERSION",
-		"ODOO_VERSION", "ACME_EMAIL", "EMAIL", "SOIT_PUBLIC_IP",
+		"ACME_EMAIL", "EMAIL", "SOIT_PUBLIC_IP",
 	} {
 		if v, ok := os.LookupEnv(key); ok {
 			cfg.Values[key] = v
@@ -84,7 +85,6 @@ func Load(root, envFile, publicIP string) (*Config, error) {
 	cfg.PostgresUser = cfg.Get("POSTGRES_USER", DefaultPostgresUser)
 	cfg.PostgresPassword = cfg.Get("POSTGRES_PASSWORD", "")
 	cfg.PgVersion = cfg.Get("PG_VERSION", DefaultPgVersion)
-	cfg.OdooVersion = cfg.Get("ODOO_VERSION", DefaultOdooVersion)
 	cfg.ACMEEmail = cfg.Get("ACME_EMAIL", cfg.Get("EMAIL", ""))
 	cfg.PublicIP = publicIP
 	if cfg.PublicIP == "" {
@@ -151,15 +151,14 @@ func (c *Config) Get(key, fallback string) string {
 }
 
 // Require validates the settings needed by commands that touch Docker or DBs.
+// Odoo version is not part of the infra .env; it is a per-instance argument
+// (--odoo-version) validated by the instance commands themselves.
 func (c *Config) Require() error {
 	if c.ProjectName == "" || c.PostgresUser == "" || c.PostgresPassword == "" {
 		return fmt.Errorf("missing required settings (POSTGRES_USER/POSTGRES_PASSWORD); configure %s or the environment", c.EnvFile)
 	}
 	if err := naming.ProjectName(c.ProjectName); err != nil {
 		return err
-	}
-	if c.OdooVersion == "" {
-		return errors.New("ODOO_VERSION is required")
 	}
 	return nil
 }

@@ -41,14 +41,17 @@ func (rt *Runtime) newInstanceCreateCmd() *cobra.Command {
 	opts := instance.CreateOptions{}
 	var noTimer bool
 	cmd := &cobra.Command{
-		Use:   "create <domain>",
+		Use:   "create <domain> --odoo-version <version>",
 		Short: "Create or converge an Odoo instance with TLS",
 		Long: `Create or converge an Odoo instance.
+
+The Odoo version is a per-instance argument (--odoo-version), not an infra
+.env value, so different stacks can run different Odoo releases.
 
 The command verifies DNS, creates the stack and database only when missing,
 issues a certificate only when needed, configures nginx, initializes Odoo only
 on an empty database and waits for health. Re-running it is safe.`,
-		Example: "  soit instance create odoo17c.example.com\n  soit instance create odoo17c.example.com --dry-run",
+		Example: "  soit instance create odoo17c.example.com --odoo-version 17.0\n  soit instance create odoo18.example.com --odoo-version 18.0 --dry-run",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
@@ -56,6 +59,9 @@ on an empty database and waits for health. Re-running it is safe.`,
 				return err
 			}
 			opts.Domain = args[0]
+			if opts.OdooVersion == "" {
+				return fmt.Errorf("--odoo-version is required (e.g. --odoo-version 17.0); the version is a per-instance argument, not an infra .env value")
+			}
 			opts.InstallTimer = !noTimer
 			opts.Force = rt.Opts.Force
 			result, err := instance.Create(cmd.Context(), rt.instanceDeps(a), opts)
@@ -68,6 +74,7 @@ on an empty database and waits for health. Re-running it is safe.`,
 			rt.UI.Printf("\n")
 			rt.UI.Table([]string{"field", "value"}, [][]string{
 				{"url", result.URL},
+				{"odoo version", result.OdooVersion},
 				{"stack", result.Stack},
 				{"database", result.Database},
 				{"certificate", result.CertName},
@@ -85,6 +92,7 @@ on an empty database and waits for health. Re-running it is safe.`,
 		},
 	}
 	f := cmd.Flags()
+	f.StringVar(&opts.OdooVersion, "odoo-version", "", "Odoo image version (required, e.g. 17.0; per-instance, not read from .env)")
 	f.StringVar(&opts.Email, "email", "", "ACME email (default: ACME_EMAIL from .env)")
 	f.StringVar(&opts.StackName, "stack", "", "stack name (default: first domain label)")
 	f.StringVar(&opts.Database, "db", "", "database name (default: stack name)")
@@ -177,12 +185,16 @@ func (rt *Runtime) printInstanceStatus(results []instance.Status) error {
 		if domain == "" {
 			domain = "-"
 		}
+		ver := st.OdooVersion
+		if ver == "" {
+			ver = "-"
+		}
 		health := st.Health
 		if health == "" {
 			health = "unknown"
 		}
-		rows = append(rows, []string{st.Stack, domain, db, tables, cert, health})
+		rows = append(rows, []string{st.Stack, domain, ver, db, tables, cert, health})
 	}
-	rt.UI.Table([]string{"stack", "domain", "database", "tables", "cert", "health"}, rows)
+	rt.UI.Table([]string{"stack", "domain", "odoo", "database", "tables", "cert", "health"}, rows)
 	return nil
 }

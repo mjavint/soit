@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -47,6 +48,10 @@ type Deps struct {
 
 type CreateOptions struct {
 	Domain           string
+	// OdooVersion is the Docker image tag (e.g. "17.0") for this instance.
+	// It is a per-instance argument (--odoo-version), never read from the
+	// infra .env, so different stacks can run different Odoo releases.
+	OdooVersion      string
 	Email            string
 	StackName        string
 	Database         string
@@ -65,6 +70,7 @@ type CreateOptions struct {
 type Result struct {
 	Domain        string `json:"domain"`
 	URL           string `json:"url"`
+	OdooVersion   string `json:"odoo_version"`
 	Stack         string `json:"stack"`
 	Database      string `json:"database"`
 	CertName      string `json:"cert_name"`
@@ -83,6 +89,10 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 	if err := naming.Domain(opts.Domain); err != nil {
 		return Result{}, err
 	}
+	if strings.TrimSpace(opts.OdooVersion) == "" {
+		return Result{}, errors.New("--odoo-version is required (e.g. --odoo-version 17.0); the version is a per-instance argument, not an infra .env value")
+	}
+	opts.OdooVersion = strings.TrimSpace(opts.OdooVersion)
 	stackName := opts.StackName
 	if stackName == "" {
 		stackName = naming.Subdomain(opts.Domain)
@@ -111,7 +121,7 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 	if opts.SkipTLS {
 		scheme = "http"
 	}
-	res := Result{Domain: opts.Domain, URL: scheme + "://" + opts.Domain, Stack: stackName, Database: dbName, CertName: certName, DryRun: d.DryRun}
+	res := Result{Domain: opts.Domain, URL: scheme + "://" + opts.Domain, OdooVersion: opts.OdooVersion, Stack: stackName, Database: dbName, CertName: certName, DryRun: d.DryRun}
 	if opts.SkipTLS {
 		res.CertName = ""
 	}
@@ -272,7 +282,7 @@ func ensureStack(ctx context.Context, d Deps, stackName, dbName string, opts Cre
 	composeData := templates.StackData{
 		ProjectName:  d.Cfg.ProjectName,
 		Name:         stackName,
-		OdooVersion:  d.Cfg.OdooVersion,
+		OdooVersion:  opts.OdooVersion,
 		PostgresUser: d.Cfg.PostgresUser,
 	}
 	composeBytes, err := templates.Render("stack-compose.yml", composeData)
@@ -566,6 +576,7 @@ func (d Deps) ensureInfra(ctx context.Context) error {
 type Status struct {
 	Stack       string `json:"stack"`
 	Domain      string `json:"domain,omitempty"`
+	OdooVersion string `json:"odoo_version,omitempty"`
 	Database    string `json:"database,omitempty"`
 	DBExists    bool   `json:"db_exists"`
 	Tables      int    `json:"tables"`
@@ -582,7 +593,7 @@ func StatusOf(ctx context.Context, d Deps, stackName string) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	st := Status{Stack: stack.Name, Database: stack.Database(), AdminSecret: secretPath(d.Layout, stack.Name)}
+	st := Status{Stack: stack.Name, OdooVersion: OdooVersionFromStack(stack), Database: stack.Database(), AdminSecret: secretPath(d.Layout, stack.Name)}
 	if st.Database != "" {
 		exists, err := d.DB.Exists(ctx, st.Database)
 		if err == nil {
@@ -625,6 +636,23 @@ func List(ctx context.Context, d Deps) ([]Status, error) {
 		out = append(out, st)
 	}
 	return out, nil
+}
+
+var odooImageRe = regexp.MustCompile(`(?m)^\s*image:\s*["']?odoo:([^\s"']+)`)
+
+// OdooVersionFromStack reads the pinned odoo:<version> image tag from a
+// stack's docker-compose.yml. It returns "" when the file is missing or
+// does not pin an odoo image. This is the per-instance source of truth
+// once a stack exists; creation takes the version from --odoo-version.
+func OdooVersionFromStack(stack infra.Stack) string {
+	raw, err := os.ReadFile(stack.ComposeFile)
+	if err != nil {
+		return ""
+	}
+	if m := odooImageRe.FindStringSubmatch(string(raw)); len(m) == 2 {
+		return strings.TrimSpace(m[1])
+	}
+	return ""
 }
 
 func domainForStack(l infra.Layout, stack string) string {

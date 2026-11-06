@@ -195,6 +195,7 @@ rsync-like semantics and the odoo.conf db_name is converged.`,
 	f := cmd.Flags()
 	f.StringVar(&opts.Database, "db", "", "destination database name (required)")
 	f.StringVar(&opts.Stack, "stack", "ydrsoluciones", "stack that will use the database")
+	f.StringVar(&opts.OdooVersion, "odoo-version", "", "Odoo image version for UID/GID detection (default: inferred from the stack compose file)")
 	f.StringVar(&opts.OnExists, "on-exists", "fail", "fail|skip|replace when the database exists")
 	f.StringVar(&opts.Filestore, "filestore", "auto", "auto|skip filestore sync")
 	f.BoolVar(&opts.PruneFilestore, "prune-filestore", false, "delete destination files that are not in the backup")

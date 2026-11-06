@@ -18,6 +18,7 @@ import (
 	"github.com/ydrsoluciones/soit/internal/filestore"
 	"github.com/ydrsoluciones/soit/internal/fileutil"
 	"github.com/ydrsoluciones/soit/internal/infra"
+	"github.com/ydrsoluciones/soit/internal/instance"
 	"github.com/ydrsoluciones/soit/internal/naming"
 	"github.com/ydrsoluciones/soit/internal/odoo"
 	"github.com/ydrsoluciones/soit/internal/runner"
@@ -41,6 +42,11 @@ type Options struct {
 	Zip            string
 	Database       string
 	Stack          string
+	// OdooVersion optionally overrides the Odoo image tag used only for
+	// filestore UID/GID detection. When empty, the version is inferred
+	// from the target stack's docker-compose.yml (its pinned odoo:<ver>
+	// image). It is never read from the infra .env.
+	OdooVersion    string
 	OnExists       string // fail|skip|replace
 	Filestore      string // auto|skip
 	PruneFilestore bool
@@ -227,9 +233,22 @@ func Restore(ctx context.Context, d Deps, opts Options) (Result, error) {
 		uid, gid := opts.UID, opts.GID
 		if !opts.NoChown {
 			if uid == 0 && gid == 0 {
-				if u, g, err := filestore.DetectUIDGID(ctx, d.Runner, "odoo:"+d.Cfg.OdooVersion); err == nil {
-					uid, gid = u, g
+				version := strings.TrimSpace(opts.OdooVersion)
+				if version == "" {
+					if v := instance.OdooVersionFromStack(stack); v != "" {
+						version = v
+						d.UI.Debug("inferred odoo version %s from %s", version, stack.ComposeFile)
+					}
+				}
+				if version != "" {
+					if u, g, err := filestore.DetectUIDGID(ctx, d.Runner, "odoo:"+version); err == nil {
+						uid, gid = u, g
+					} else {
+						d.UI.Debug("cannot detect UID/GID from odoo:%s: %v", version, err)
+						uid, gid = 101, 101
+					}
 				} else {
+					d.UI.Debug("no odoo version available for UID/GID detection; using 101:101")
 					uid, gid = 101, 101
 				}
 			}

@@ -43,7 +43,7 @@ func TestParseDotenvRejectsInvalidLine(t *testing.T) {
 func TestLoadPrecedence(t *testing.T) {
 	dir := t.TempDir()
 	env := filepath.Join(dir, ".env")
-	if err := os.WriteFile(env, []byte("PROJECT_NAME=from-file\nPOSTGRES_USER=odoo\nPOSTGRES_PASSWORD=file-pass\nACME_EMAIL=file@example.com\nODOO_VERSION=17.0\n"), 0o600); err != nil {
+	if err := os.WriteFile(env, []byte("PROJECT_NAME=from-file\nPOSTGRES_USER=odoo\nPOSTGRES_PASSWORD=file-pass\nACME_EMAIL=file@example.com\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("POSTGRES_PASSWORD", "env-pass")
@@ -86,7 +86,7 @@ func TestLoadMissingEnv(t *testing.T) {
 }
 
 func TestRequire(t *testing.T) {
-	cfg := &Config{ProjectName: "odoo-infra", PostgresUser: "odoo", PostgresPassword: "x", OdooVersion: "17.0"}
+	cfg := &Config{ProjectName: "odoo-infra", PostgresUser: "odoo", PostgresPassword: "x"}
 	if err := cfg.Require(); err != nil {
 		t.Fatalf("Require: %v", err)
 	}

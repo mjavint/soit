@@ -17,7 +17,6 @@ type configView struct {
 	PostgresUser     string            `json:"postgres_user"`
 	PostgresPassword string            `json:"postgres_password"`
 	PgVersion        string            `json:"pg_version"`
-	OdooVersion      string            `json:"odoo_version"`
 	ACMEEmail        string            `json:"acme_email"`
 	PublicIP         string            `json:"public_ip,omitempty"`
 	SharedNetwork    string            `json:"shared_network"`
@@ -54,7 +53,6 @@ func (rt *Runtime) newConfigShowCmd() *cobra.Command {
 				PostgresUser:     a.Cfg.PostgresUser,
 				PostgresPassword: password,
 				PgVersion:        a.Cfg.PgVersion,
-				OdooVersion:      a.Cfg.OdooVersion,
 				ACMEEmail:        a.Cfg.ACMEEmail,
 				PublicIP:         a.Cfg.PublicIP,
 				SharedNetwork:    a.Cfg.SharedNetwork(),
@@ -70,7 +68,6 @@ func (rt *Runtime) newConfigShowCmd() *cobra.Command {
 				{"postgres_user", view.PostgresUser},
 				{"postgres_password", view.PostgresPassword},
 				{"pg_version", view.PgVersion},
-				{"odoo_version", view.OdooVersion},
 				{"acme_email", view.ACMEEmail},
 				{"public_ip", view.PublicIP},
 				{"shared_network", view.SharedNetwork},
