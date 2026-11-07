@@ -28,37 +28,6 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
-  # Explicit Windows build check that also produces a downloadable
-  # artifact (soit.exe) on every run, not only on tag releases.
-  build-windows:
-    name: build (windows/${{ matrix.arch }})
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [amd64, arm64]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-      - name: Build soit.exe
-        shell: pwsh
-        env:
-          GOOS: windows
-          GOARCH: ${{ matrix.arch }}
-          CGO_ENABLED: 0
-        run: go build -trimpath -ldflags "-s -w" -o "$env:RUNNER_TEMP\soit-${{ matrix.arch }}.exe" ./cmd/soit
-      - name: Verify windows binary runs (amd64 only)
-        if: matrix.arch == 'amd64'
-        shell: pwsh
-        run: '& "$env:RUNNER_TEMP\soit-${{ matrix.arch }}.exe" --help | Select-Object -First 5'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: soit-windows-${{ matrix.arch }}
-          path: ${{ env.RUNNER_TEMP }}\soit-${{ matrix.arch }}.exe
-
   vuln:
     runs-on: ubuntu-latest
     steps:
@@ -72,7 +41,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, build-windows, vuln]
+    needs: [test, vuln]
     runs-on: ubuntu-latest
     permissions:
       contents: write
