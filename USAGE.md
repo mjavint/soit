@@ -177,14 +177,16 @@ soit --env-file .env.staging config show
 ## 6. `soit stack` — infra + todos los stacks
 
 > `stack` = alias `stacks`. Orden determinista: **infra primero en `up/start`,
-> infra al final en `down/stop`**. Todo es convergente (re-ejecutar no duplica
-> ni rompe la red compartida).
+> infra al final en `down/stop`**. Los stacks arrancan según `soit stack order`
+> (`stacks/.order`); si no hay archivo de orden, se usa el orden alfabético.
+> Todo es convergente (re-ejecutar no duplica ni rompe la red compartida).
 
 ### 6.1 `soit stack up`
 
-**Sintaxis:** `soit stack up [flags]`
+**Sintaxis:** `soit stack up [stack] [flags]`
 
-Levanta infra y después cada stack detectado, con espera de salud.
+Levanta infra y después cada stack detectado, con espera de salud. Si pasas un
+stack posicional, solo sube ese stack (además de infra).
 
 | Flag | Tipo / default | Contexto | Ejemplo |
 |---|---|---|---|
@@ -195,14 +197,16 @@ Levanta infra y después cada stack detectado, con espera de salud.
 
 ```bash
 soit stack up                              # infra + todos
+soit stack up odoo17c                      # infra + solo odoo17c
 soit stack up --only odoo17c --dry-run     # plan de un stack
 ```
 
 ### 6.2 `soit stack down`
 
-**Sintaxis:** `soit stack down [flags]`
+**Sintaxis:** `soit stack down [stack] [flags]`
 
-Baja stacks en orden inverso y luego infra (para no romper la red).
+Baja stacks en orden inverso y luego infra (para no romper la red). Si pasas
+un stack posicional, solo baja ese stack (y luego infra).
 
 | Flag | Tipo / default | Contexto | Ejemplo |
 |---|---|---|---|
@@ -212,12 +216,13 @@ Baja stacks en orden inverso y luego infra (para no romper la red).
 
 ```bash
 soit stack down --dry-run
+soit stack down odoo17c
 soit stack down --volumes --yes
 ```
 
 ### 6.3 `soit stack start` / `stop` / `restart`
 
-**Sintaxis:** `soit stack start|stop|restart [flags]`
+**Sintaxis:** `soit stack start|stop|restart [stack] [flags]`
 
 `start` = arranca contenedores detenidos (infra primero).
 `stop` = detiene stacks (inverso) + infra, **sin** eliminar contenedores.
@@ -229,6 +234,7 @@ soit stack down --volumes --yes
 
 ```bash
 soit stack start
+soit stack stop odoo17c
 soit stack stop --dry-run
 soit stack restart --only odoo17c
 ```
@@ -345,6 +351,64 @@ soit stack compose infra ps
 soit stack compose odoo17c restart odoo
 soit stack compose infra logs --tail 20 nginx
 ```
+
+### 6.10 `soit stack validate [stack]`
+
+**Sintaxis:** `soit stack validate [stack] [flags]`
+
+Valida `docker-compose.infra.yml` y el compose del stack seleccionado con
+`docker compose config --quiet`. Solo lectura: no crea ni arranca contenedores.
+
+```bash
+soit stack validate
+soit stack validate odoo17c
+soit stack validate --only odoo17c --only ydrsoluciones
+soit stack validate -o json
+```
+
+### 6.11 `soit stack remove <stack>`
+
+**Sintaxis:** `soit stack remove <stack> [flags]`
+
+Elimina **un stack** (hace `down` solo de ese proyecto; no toca infra). Por
+defecto conserva `stacks/<stack>/`, la BD, el vhost nginx y el certificado.
+
+| Flag | Tipo / default | Contexto | Ejemplo |
+|---|---|---|---|
+| `-V`, `--volumes` | `false` | **Destructivo**: también borra volúmenes nombrados. Requiere `--yes`. | `soit stack remove odoo17c --volumes --yes` |
+| `--files` | `false` | **Destructivo**: tras el `down`, borra el directorio `stacks/<stack>/` y lo quita de `stacks/.order`. Requiere `--yes`. | `soit stack remove odoo17c --files --yes` |
+
+```bash
+soit stack remove odoo17c
+soit stack remove odoo17c --volumes --yes
+soit --dry-run stack remove odoo17c --files --yes
+```
+
+> Para una baja completa de instancia, además: `soit service remove <domain>`
+> y `soit db drop <db> --terminate --yes`.
+
+### 6.12 `soit stack order [stack...]`
+
+**Sintaxis:** `soit stack order [stack...] [flags]`
+
+Define el **orden de arranque por defecto** en `stacks/.order` (un stack por
+línea). `infra` siempre va primero; los stacks no listados se añaden en orden
+alfabético al final. `down`/`stop` usan el orden inverso.
+
+```bash
+soit stack order                          # ver el orden efectivo
+soit stack order odoo20c odoo18c odoo17c  # definir orden completo
+soit stack order --first odoo20c          # odoo20c arranca primero
+soit stack order --reset                  # volver al orden alfabético
+soit stack order --pretty                 # un stack por línea
+soit stack order -o json                  # para scripts
+```
+
+| Flag | Tipo / default | Contexto | Ejemplo |
+|---|---|---|---|
+| `--first string` | `""` | Mueve un stack al frente sin reescribir el resto. | `soit stack order --first odoo20c` |
+| `--reset` | `false` | Borra `stacks/.order` y vuelve al orden alfabético. | `soit stack order --reset` |
+| `--pretty` | `false` | Imprime un stack por línea (útil en tuberías). | `soit stack order --pretty` |
 
 ---
 

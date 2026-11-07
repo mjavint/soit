@@ -44,22 +44,30 @@ Alias del grupo: `stacks`.
 
 | Comando | Qué hace |
 | --- | --- |
-| `soit stack up` | Levanta infra y todos los stacks, con espera de salud. |
-| `soit stack down` | Baja stacks en orden inverso y luego infra. |
-| `soit stack start` / `stop` / `restart` | Arranca, detiene o reinicia contenedores sin eliminarlos. |
+| `soit stack up [stack]` | Levanta infra y todos los stacks, con espera de salud. |
+| `soit stack down [stack]` | Baja stacks en orden inverso y luego infra. |
+| `soit stack start` / `stop` / `restart [stack]` | Arranca, detiene o reinicia contenedores sin eliminarlos. |
 | `soit stack ps` (alias `status`) | Estado y salud de todos los servicios. |
 | `soit stack list` (alias `ls`) | Stacks detectados, base de datos y compose. |
 | `soit stack health` | Informe de salud; `--check` devuelve exit 3. |
 | `soit stack logs [stack\|infra]` | Logs de infra o de un stack. |
 | `soit stack pull` / `build` / `update` | Actualiza imágenes, construye o recrea solo lo que cambió. |
+| `soit stack validate [stack]` | Valida compose files sin arrancar nada. |
+| `soit stack remove <stack>` | Elimina un stack (down; volúmenes/archivos opcionales). |
+| `soit stack order [stack...]` | Ver o definir el orden de arranque por defecto (`stacks/.order`). |
 | `soit stack exec <stack> <svc> -- <cmd>` | Ejecuta un comando dentro de un contenedor. |
 | `soit stack compose <infra\|stack> <args>` | Pasa argumentos directamente a `docker compose`. |
 
 Flags más usados:
 
 ```bash
+soit stack up odoo18
 soit stack up --only odoo18 --wait-timeout 5m
+soit stack down odoo18
 soit stack down --volumes --yes
+soit stack validate odoo18
+soit stack remove odoo18
+soit stack order --first odoo20
 soit stack health --wait --check
 soit stack logs odoo18 --follow=false --tail 200 --since 1h
 soit stack exec odoo18 odoo --no-tty -- odoo shell -d odoo18

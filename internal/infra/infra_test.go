@@ -85,6 +85,37 @@ func TestStacks(t *testing.T) {
 	}
 }
 
+func TestStacksOrderFile(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "docker-compose.infra.yml", "name: infra\n")
+	writeFile(t, root, "stacks/b/docker-compose.yml", "name: b\n")
+	writeFile(t, root, "stacks/a/docker-compose.yml", "name: a\n")
+	writeFile(t, root, "stacks/c/docker-compose.yml", "name: c\n")
+	writeFile(t, root, "stacks/.order", "# startup order\nc\n\nmissing\nb\n")
+
+	layout, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stacks, err := layout.Stacks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stacks) != 3 {
+		t.Fatalf("got %d stacks, want 3", len(stacks))
+	}
+	if stacks[0].Name != "c" || stacks[1].Name != "b" || stacks[2].Name != "a" {
+		t.Fatalf("order = %v, %v, %v; want c, b, a", stacks[0].Name, stacks[1].Name, stacks[2].Name)
+	}
+	order, err := layout.ReadStackOrder()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(order) != 3 || order[0] != "c" || order[1] != "missing" || order[2] != "b" {
+		t.Fatalf("ReadStackOrder = %v", order)
+	}
+}
+
 func TestLock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "soit.lock")
 	first, err := Acquire(path, 0)

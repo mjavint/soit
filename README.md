@@ -78,9 +78,12 @@ soit config validate
 | --- | --- |
 | `soit doctor [--strict]` | Read-only diagnostics: docker, compose, network, infra, certificates, timers, secrets and unpinned images |
 | `soit stack list` | List stacks and their databases |
-| `soit stack up [--only X] [--wait=false]` | Start infra first, then every stack |
-| `soit stack down [--volumes --yes]` | Remove stacks in reverse order, then infra |
-| `soit stack start\|stop\|restart` | Idempotent lifecycle operations |
+| `soit stack up [stack] [--only X] [--wait=false]` | Start infra first, then every stack (or one stack) |
+| `soit stack down [stack] [--volumes --yes]` | Remove stacks in reverse order, then infra (or one stack) |
+| `soit stack validate [stack]` | Validate compose files without starting anything |
+| `soit stack remove <stack> [--volumes] [--files]` | Down one stack; optionally remove volumes/files |
+| `soit stack order [stack...] [--first X] [--reset]` | Show/set default startup order (`stacks/.order`) |
+| `soit stack start\|stop\|restart [stack]` | Idempotent lifecycle operations |
 | `soit stack ps` / `soit stack health [--wait] [--check]` | Status and consolidated health (exit 3 when unhealthy with `--check`) |
 | `soit stack logs [stack\|infra] [-f] [--tail N]` | Follow logs (concurrent when no target) |
 | `soit stack pull\|update\|build` | Image maintenance; `update` recreates only projects whose image IDs changed |
@@ -132,6 +135,7 @@ Hidden aliases keep old habits working: `up`, `down`, `start`, `stop`,
 | `nginx/conf.d/<domain>.conf` | `# managed-by: soit` |
 | `stacks/<name>/docker-compose.yml` | `# managed-by: soit` |
 | `stacks/<name>/odoo.conf` (new instances) | `# managed-by: soit` |
+| `stacks/.order` | `# managed-by: soit` |
 
 Targeted edits to an existing `odoo.conf` are allowed and backed up: `db_name`
 is converged even without the marker, and managed files also get a one-time

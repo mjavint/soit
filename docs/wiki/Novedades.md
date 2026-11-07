@@ -42,6 +42,17 @@ en la operación diaria.
   después del error en stderr.
 - Los errores de uso (código 2) se detectan antes de tocar el sistema.
 
+## Stacks
+
+- `soit stack up|down|start|stop|restart` aceptan un stack posicional
+  (`soit stack up odoo18`) además de `--only`.
+- `soit stack validate [stack]` valida compose files con
+  `docker compose config --quiet`, sin arrancar contenedores.
+- `soit stack remove <stack>` baja un stack; `--volumes` y `--files` permiten
+  borrar volúmenes y `stacks/<stack>/` con `--yes`.
+- `soit stack order` define el orden de arranque por defecto en
+  `stacks/.order` (`--first`, orden completo, `--reset`, `--pretty`).
+
 ## Ayuda y ergonomía
 
 - El comando raíz agrupa comandos (`start`, `infra`, `instances`, `data`,

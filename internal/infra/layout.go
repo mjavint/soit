@@ -152,7 +152,44 @@ func (s Stack) Database() string {
 	return ""
 }
 
-// Stacks lists stacks sorted by name.
+// StackOrderFile returns the optional file that defines the default
+// startup order for stacks. One stack name per line; comments (#) and blank
+// lines are ignored. Stacks not listed keep name order after the listed ones.
+func (l Layout) StackOrderFile() string {
+	return filepath.Join(l.StacksDir, ".order")
+}
+
+// ReadStackOrder returns the names from the order file, in file order.
+// It returns nil when the file does not exist.
+func (l Layout) ReadStackOrder() ([]string, error) {
+	content, err := os.ReadFile(l.StackOrderFile())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var order []string
+	seen := map[string]bool{}
+	for _, line := range strings.Split(string(content), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if err := naming.StackName(line); err != nil {
+			continue
+		}
+		if seen[line] {
+			continue
+		}
+		seen[line] = true
+		order = append(order, line)
+	}
+	return order, nil
+}
+
+// Stacks lists stacks in startup order: the order file first, then any
+// remaining stacks by name.
 func (l Layout) Stacks() ([]Stack, error) {
 	entries, err := os.ReadDir(l.StacksDir)
 	if err != nil {
@@ -176,7 +213,28 @@ func (l Layout) Stacks() ([]Stack, error) {
 		stacks = append(stacks, stack)
 	}
 	sort.Slice(stacks, func(i, j int) bool { return stacks[i].Name < stacks[j].Name })
-	return stacks, nil
+	order, err := l.ReadStackOrder()
+	if err != nil || len(order) == 0 {
+		return stacks, nil
+	}
+	byName := make(map[string]Stack, len(stacks))
+	for _, s := range stacks {
+		byName[s.Name] = s
+	}
+	used := make(map[string]bool, len(order))
+	ordered := make([]Stack, 0, len(stacks))
+	for _, name := range order {
+		if s, ok := byName[name]; ok {
+			ordered = append(ordered, s)
+			used[name] = true
+		}
+	}
+	for _, s := range stacks {
+		if !used[s.Name] {
+			ordered = append(ordered, s)
+		}
+	}
+	return ordered, nil
 }
 
 func (l Layout) Stack(name string) (Stack, error) {

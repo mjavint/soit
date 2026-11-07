@@ -9,12 +9,15 @@ SOIT distingue dos tipos de proyecto Compose:
   sus volúmenes/addons.
 
 El orden importa: en `up`/`start`, infra va primero; en `down`/`stop`, infra
-va al final para no romper la red compartida `<PROJECT_NAME>_shared`.
+va al final para no romper la red compartida `<PROJECT_NAME>_shared`. Los
+stacks arrancan en el orden de `soit stack order` (`stacks/.order`); si no hay
+archivo de orden, se usa orden alfabético.
 
 ## Ciclo de vida
 
 ```bash
 soit stack up
+soit stack up odoo18
 soit stack ps
 soit stack health --wait --check
 soit stack logs odoo18 --follow=false --tail 200
@@ -22,6 +25,10 @@ soit stack stop
 soit stack start
 soit stack restart --only odoo18
 soit stack down
+soit stack down odoo18
+soit stack validate odoo18
+soit stack remove odoo18
+soit stack order
 ```
 
 | Comando | Efecto |
@@ -37,6 +44,9 @@ soit stack down
 | `pull` | Descarga imágenes. |
 | `build` | Construye imágenes con `build:`. |
 | `update` | Pull + recrea solo proyectos cuya imagen cambió. |
+| `validate` | Valida compose files sin arrancar nada. |
+| `remove` | Elimina un stack (down; volúmenes/archivos opcionales). |
+| `order` | Ver o definir el orden de arranque por defecto. |
 | `exec` | Ejecuta un comando dentro de un contenedor. |
 | `compose` | Pasa argumentos directamente a `docker compose`. |
 
@@ -51,9 +61,11 @@ soit stack down
 | `-V`, `--volumes` | `false` | **Destructivo** en `down`: elimina volúmenes. Requiere `--yes`. |
 
 ```bash
+soit stack up odoo18
 soit stack up --only odoo18 --wait-timeout 10m
 soit stack up --wait=false
 soit stack up --continue-on-error
+soit stack down odoo18
 soit stack down --only odoo18
 soit stack down --volumes --yes
 ```
@@ -164,6 +176,62 @@ soit stack compose infra logs --tail 20 nginx
 soit stack compose odoo18 restart odoo
 soit --root /srv/odoo-infra stack compose odoo18 config
 ```
+
+## Validar compose
+
+```bash
+soit stack validate
+soit stack validate odoo18
+soit stack validate --only odoo18 --only odoo17
+soit stack validate -o json
+```
+
+Ejecuta `docker compose config --quiet` para infra y los stacks seleccionados.
+Es de solo lectura: valida sintaxis, interpolación y servicios sin crear ni
+arrancar contenedores. Úsalo tras editar un compose y antes de `stack up`.
+
+## Eliminar un stack
+
+```bash
+soit stack remove odoo18
+soit stack remove odoo18 --volumes --yes
+soit stack remove odoo18 --files --yes
+soit --dry-run stack remove odoo18 --files --yes
+```
+
+`remove` hace `down` **solo** de ese stack; no toca infra. Por defecto
+conserva `stacks/<stack>/`, la BD, el vhost nginx y el certificado.
+
+- `--volumes`: también elimina volúmenes nombrados. **Destructivo**, requiere
+  `--yes`.
+- `--files`: tras un `down` exitoso, borra `stacks/<stack>/` y lo quita de
+  `stacks/.order`. **Destructivo**, requiere `--yes`.
+
+Para una baja completa de instancia, además:
+
+```bash
+soit service remove odoo18.example.com
+soit db drop odoo18 --terminate --yes
+```
+
+## Orden de arranque por defecto
+
+Por defecto los stacks arrancan en orden alfabético. Para definir cuál debe
+arrancar primero (y el resto), usa `stacks/.order`, un stack por línea:
+
+```bash
+soit stack order                          # ver el orden efectivo
+soit stack order odoo20 odoo18 odoo17     # definir orden completo
+soit stack order --first odoo20           # odoo20 primero, resto igual
+soit stack order --reset                  # volver al orden alfabético
+soit stack order --pretty                 # un stack por línea
+soit stack order -o json                  # para scripts
+```
+
+`soit stack up`/`start`/`restart` respetan ese orden; `down`/`stop` lo
+recorren al revés. Los stacks no listados se añaden al final en orden
+alfabético. `infra` siempre va primero en `up`/`start` y al final en
+`down`/`stop`.
 
 ## Servicios nginx genéricos
 
