@@ -27,9 +27,9 @@ make install        # $GOBIN/soit
 Requires Go 1.27+ (the module pins `go 1.27.3`; older toolchains download it
 automatically when `GOTOOLCHAIN=auto`).
 
-Binarios precompilados (Linux/macOS/Windows, amd64/arm64) desde los tags
-`v*` vía goreleaser, y artefactos `soit-windows-*` en cada run de CI
-(`.github/workflows/ci.yml`).
+Binarios precompilados (Linux/macOS, amd64/arm64) desde los tags `v*` vía
+goreleaser. La CI (`.github/workflows/ci.yml`) valida build, vet y tests en
+Linux y macOS.
 
 Runtime requirements: Docker with the Compose plugin. No `dig`, `date -d`,
 `xargs -r`, `tac` or `rsync` is needed.
