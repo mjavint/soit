@@ -23,6 +23,22 @@ directamente desde el repositorio.
 - [Migración y alias](Migracion-y-Alias.md)
 - [Novedades](Novedades.md)
 
+## Publicar en GitHub Pages (CI)
+
+La wiki se despliega automáticamente con GitHub Pages mediante
+`.github/workflows/wiki-pages.yml`. El workflow construye `docs/wiki/` con
+Jekyll y publica el sitio en:
+
+```text
+https://mjavint.github.io/soit/
+```
+
+Para desplegar:
+
+1. Sube cambios a `main` que toquen `docs/wiki/**`.
+2. O ejecuta el workflow manualmente desde **Actions → wiki-pages → Run workflow**.
+3. En **Settings → Pages**, selecciona **GitHub Actions** como origen.
+
 ## Publicar en GitHub Wiki
 
 GitHub mantiene la wiki en un repositorio Git separado. Para publicar esta
@@ -47,8 +63,9 @@ Notas:
 
 - En GitHub Wiki, `Home.md` es la portada y `_Sidebar.md` la barra lateral.
 - Los enlaces internos de las páginas usan el formato de wiki
-  `[Texto](Pagina-Sin-Extension)`. En el repositorio, GitHub no resuelve esos
-  enlaces; para eso está el índice de arriba con rutas `.md`.
+  `[Texto](Pagina-Sin-Extension)` como texto literal (sin `.md`). En el
+  repositorio, GitHub no resuelve esos enlaces; para eso está el índice de
+  arriba con rutas `.md`.
 - Si renombras una página, actualiza `_Sidebar.md` y los enlaces entrantes.
 - `README.md` no se copia a la wiki: es la guía de publicación y el índice
   para el repositorio.

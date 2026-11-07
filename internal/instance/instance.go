@@ -19,6 +19,7 @@ import (
 	"github.com/ydrsoluciones/soit/internal/config"
 	"github.com/ydrsoluciones/soit/internal/database"
 	"github.com/ydrsoluciones/soit/internal/dns"
+	"github.com/ydrsoluciones/soit/internal/filestore"
 	"github.com/ydrsoluciones/soit/internal/fileutil"
 	"github.com/ydrsoluciones/soit/internal/infra"
 	"github.com/ydrsoluciones/soit/internal/naming"
@@ -275,11 +276,11 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 // likely causes and the exact commands needed to investigate them.
 func initFailure(d Deps, stack infra.Stack, dbName string, res runner.Result, cause error) error {
 	output := res.Stderr + "\n" + res.Stdout
-	hints := initHints(output, stack.Name, dbName, d.Cfg.EnvFile)
+	hints := initHints(output, stack.Name, dbName, d.Cfg.EnvFile, stack.DataDir)
 	return ui.WithHints(fmt.Errorf("initialize database %s: %w", dbName, cause), hints...)
 }
 
-func initHints(output, stackName, dbName, envFile string) []string {
+func initHints(output, stackName, dbName, envFile, dataDir string) []string {
 	lower := strings.ToLower(output)
 	var hints []string
 	if mentionsFontWarningText(lower) {
@@ -300,6 +301,13 @@ func initHints(output, stackName, dbName, envFile string) []string {
 		hints = append(hints,
 			"verify PostgreSQL is healthy: soit stack ps",
 			fmt.Sprintf("verify POSTGRES_USER/POSTGRES_PASSWORD in %s: soit config show", envFile),
+		)
+	}
+	if containsAny(lower, "permissionerror", "permission denied", "/var/lib/odoo/filestore") {
+		hints = append(hints,
+			"Odoo cannot write /var/lib/odoo/filestore: the host data directory is not writable by the Odoo container user",
+			fmt.Sprintf("fix ownership of the host data directory with the Odoo image UID/GID (usually 101:101): sudo chown -R 101:101 %s", dataDir),
+			"then re-run instance create; new instances now create data/filestore, data/sessions and data/addons and chown data/ to the Odoo UID/GID when running as root",
 		)
 	}
 	hints = append(hints,
@@ -366,6 +374,47 @@ func verifyDNS(ctx context.Context, d Deps, domain string, allowMismatch bool) e
 	return nil
 }
 
+// ensureOdooDataDir creates the data directories Odoo expects and, when
+// running as root, chowns them to the Odoo container UID/GID. Without this,
+// the host data/ directory is owned by root (0755) and the odoo user inside
+// the container (usually 101) cannot create /var/lib/odoo/filestore during
+// --init=base.
+func ensureOdooDataDir(ctx context.Context, d Deps, stack infra.Stack, opts CreateOptions) error {
+	if d.DryRun {
+		return nil
+	}
+	for _, sub := range []string{"filestore", "sessions", "addons"} {
+		if err := os.MkdirAll(filepath.Join(stack.DataDir, sub), 0o755); err != nil {
+			return err
+		}
+	}
+	if os.Geteuid() != 0 {
+		if d.UI != nil {
+			d.UI.Warn("Odoo data directory %s is not owned by the Odoo container user; if initialization fails with PermissionError on /var/lib/odoo/filestore, chown it to the Odoo UID/GID (usually 101:101)", stack.DataDir)
+		}
+		return nil
+	}
+	uid, gid := 101, 101
+	if d.Runner != nil {
+		if detectedUID, detectedGID, err := filestore.DetectUIDGID(ctx, d.Runner, "odoo:"+opts.OdooVersion); err == nil {
+			uid, gid = detectedUID, detectedGID
+		} else if d.UI != nil {
+			d.UI.Warn("could not detect Odoo UID/GID from odoo:%s; using %d:%d for %s", opts.OdooVersion, uid, gid, stack.DataDir)
+		}
+	}
+	if err := filestore.ChownTree(stack.DataDir, uid, gid); err != nil {
+		return ui.WithHints(
+			fmt.Errorf("set ownership of Odoo data directory %s to %d:%d: %w", stack.DataDir, uid, gid, err),
+			fmt.Sprintf("run: sudo chown -R %d:%d %s", uid, gid, stack.DataDir),
+			"re-run instance create after fixing file ownership",
+		)
+	}
+	if d.UI != nil {
+		d.UI.Info("Odoo data directory %s owned by %d:%d", stack.DataDir, uid, gid)
+	}
+	return nil
+}
+
 func ensureStack(ctx context.Context, d Deps, stackName, dbName string, opts CreateOptions, workers int) (infra.Stack, bool, error) {
 	stack := infra.Stack{
 		Name:        stackName,
@@ -388,6 +437,9 @@ func ensureStack(ctx context.Context, d Deps, stackName, dbName string, opts Cre
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return stack, false, err
 		}
+	}
+	if err := ensureOdooDataDir(ctx, d, stack, opts); err != nil {
+		return stack, false, err
 	}
 
 	composeData := templates.StackData{

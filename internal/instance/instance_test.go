@@ -2,6 +2,7 @@ package instance
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/ydrsoluciones/soit/internal/infra"
 	"github.com/ydrsoluciones/soit/internal/runner"
+	"github.com/ydrsoluciones/soit/internal/ui"
 )
 
 func TestCreateRequiresOdooVersion(t *testing.T) {
@@ -45,7 +47,7 @@ func TestOdooVersionFromStackMissing(t *testing.T) {
 func TestInitHintsExplainFontWarning(t *testing.T) {
 	hints := initHints(
 		"Warn: Can't find .pfb for face 'Courier'\n",
-		"odoo18c", "odoo18c", "/srv/odoo-infra/.env",
+		"odoo18c", "odoo18c", "/srv/odoo-infra/.env", "/srv/odoo-infra/stacks/odoo18c/data",
 	)
 	joined := strings.Join(hints, "\n")
 	for _, want := range []string{
@@ -63,7 +65,7 @@ func TestInitHintsExplainFontWarning(t *testing.T) {
 func TestInitHintsSuggestPostgresChecks(t *testing.T) {
 	hints := initHints(
 		`psycopg2.OperationalError: FATAL: password authentication failed for user "odoo"`,
-		"odoo18c", "odoo18c", "/srv/odoo-infra/.env",
+		"odoo18c", "odoo18c", "/srv/odoo-infra/.env", "/srv/odoo-infra/stacks/odoo18c/data",
 	)
 	joined := strings.Join(hints, "\n")
 	for _, want := range []string{"soit stack ps", "soit config show", "/srv/odoo-infra/.env"} {
@@ -76,12 +78,49 @@ func TestInitHintsSuggestPostgresChecks(t *testing.T) {
 func TestInitHintsSuggestLogfileMigration(t *testing.T) {
 	hints := initHints(
 		"OSError: [Errno 2] No such file or directory: '/var/log/odoo/odoo.log'",
-		"odoo18c", "odoo18c", "/srv/odoo-infra/.env",
+		"odoo18c", "odoo18c", "/srv/odoo-infra/.env", "/srv/odoo-infra/stacks/odoo18c/data",
 	)
 	joined := strings.Join(hints, "\n")
 	for _, want := range []string{"legacy Odoo logfile", "logfile = /dev/stdout", "soit stack compose odoo18c run"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("hints %q must contain %q", joined, want)
+		}
+	}
+}
+
+func TestInitHintsSuggestFilestoreOwnershipFix(t *testing.T) {
+	hints := initHints(
+		"PermissionError: [Errno 13] Permission denied: '/var/lib/odoo/filestore'",
+		"odoo18c", "odoo18c", "/srv/odoo-infra/.env", "/srv/odoo-infra/stacks/odoo18c/data",
+	)
+	joined := strings.Join(hints, "\n")
+	for _, want := range []string{
+		"/var/lib/odoo/filestore",
+		"sudo chown -R 101:101 /srv/odoo-infra/stacks/odoo18c/data",
+		"re-run instance create",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("hints %q must contain %q", joined, want)
+		}
+	}
+}
+
+func TestEnsureOdooDataDirCreatesSubdirs(t *testing.T) {
+	dir := t.TempDir()
+	stack := infra.Stack{DataDir: filepath.Join(dir, "data")}
+	err := ensureOdooDataDir(
+		context.Background(),
+		Deps{UI: ui.New(ui.Options{Out: io.Discard, Err: io.Discard})},
+		stack,
+		CreateOptions{OdooVersion: "18.0"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sub := range []string{"filestore", "sessions", "addons"} {
+		info, err := os.Stat(filepath.Join(stack.DataDir, sub))
+		if err != nil || !info.IsDir() {
+			t.Fatalf("expected %s to exist as a directory: %v", sub, err)
 		}
 	}
 }

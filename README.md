@@ -16,6 +16,7 @@ reloads.
 >
 > **Wiki operativa:** [`docs/wiki/Home.md`](docs/wiki/Home.md)
 > (instalación, flujos, runbook, troubleshooting, arquitectura y releases).
+> Despliegue web: <https://mjavint.github.io/soit/> (GitHub Pages, CI).
 
 ---
 
@@ -153,6 +154,9 @@ Steps, all skipped when already satisfied:
 1. Validate domain and verify DNS points at this server (unless `--skip-dns`).
 2. Require `db` and `nginx` to be running (`soit stack up`).
 3. Create `stacks/<subdomain>/` with compose, `odoo.conf`, `addons/`, `data/`.
+   `data/filestore`, `data/sessions` and `data/addons` are created too; when
+   running as root, `data/` is chowned to the Odoo image UID/GID so Odoo can
+   create the filestore during `--init=base`.
    The Odoo admin password comes from `--admin-passwd`,
    `SOIT_ODOO_ADMIN_PASSWD`, or is generated and stored in
    `.soit/secrets/<stack>.admin_passwd` (0600).
@@ -172,7 +176,8 @@ that value the next time `instance create` runs.
 If initialization fails, soit ignores the harmless ReportLab warning
 `Can't find .pfb for face 'Courier'` when selecting the error summary and
 prints actionable hints: inspect `soit stack logs <stack>`, retry manually with
-`--logfile=/dev/stderr`, or create with `--skip-init` and restore a dump with
+`--logfile=/dev/stderr`, fix filestore ownership when Odoo cannot write
+`/var/lib/odoo/filestore`, or create with `--skip-init` and restore a dump with
 `soit db restore`.
 
 ## Restore

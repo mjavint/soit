@@ -62,7 +62,7 @@ y `--db`.
 1. Validar dominio y --odoo-version
 2. Verificar DNS (salvo --skip-dns)
 3. Exigir que db y nginx estén corriendo
-4. Crear stacks/<stack>/ (compose, odoo.conf, addons/, data/)
+4. Crear stacks/<stack>/ (compose, odoo.conf, addons/, data/ + data/filestore|data/sessions|data/addons, owned by Odoo UID/GID when root)
 5. Crear la BD solo si falta
 6. Emitir/reutilizar certificado y escribir el vhost TLS
 7. Ejecutar odoo --init=base solo si la BD está vacía
@@ -159,6 +159,20 @@ hint: verify POSTGRES_USER/POSTGRES_PASSWORD in <env>: soit config show
 
 Si detecta el `logfile` legacy, sugiere volver a ejecutar `instance create`
 para migrar el `odoo.conf`.
+
+Si detecta `PermissionError` o `/var/lib/odoo/filestore`, la causa es que el
+`data/` del host no es escribible por el usuario del contenedor Odoo. La
+sugerencia exacta es:
+
+```text
+hint: Odoo cannot write /var/lib/odoo/filestore: ...
+hint: fix ownership of the host data directory ...:
+      sudo chown -R 101:101 <root>/stacks/<stack>/data
+```
+
+Las instancias nuevas crean `data/filestore`, `data/sessions` y `data/addons`
+y, si SOIT corre como root, ajustan el dueño de `data/` al UID/GID de la
+imagen Odoo (detectado, o `101:101` por defecto).
 
 ### Logs normales de Odoo
 

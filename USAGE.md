@@ -412,6 +412,18 @@ terminal y quede en el resumen del error. Si aparece
 sugerencias como `soit stack logs <stack>`, el reintento manual con
 `--logfile=/dev/stderr` o el flujo `--skip-init` + `soit db restore`.
 
+Si Odoo falla con `PermissionError: Permission denied:
+'/var/lib/odoo/filestore'`, la causa es que el `data/` del host no es
+escribible por el usuario del contenedor Odoo (normalmente UID/GID `101`).
+SOIT crea `data/filestore`, `data/sessions` y `data/addons` y, ejecutándose
+como root, hace `chown` de `data/` al UID/GID detectado de la imagen
+(`101:101` por defecto). Para un stack existente fallido, corrige a mano:
+
+```bash
+sudo chown -R 101:101 /opt/odoo-infra/stacks/odoo18c/data
+soit instance create odoo18c.ydrsoluciones.com --odoo-version 18.0
+```
+
 Los `odoo.conf` nuevos usan `logfile = /dev/stdout` para que
 `soit stack logs` muestre los logs de Odoo. Los stacks gestionados antiguos
 migran ese valor automáticamente la próxima vez que se ejecuta

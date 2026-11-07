@@ -116,6 +116,7 @@ Causas frecuentes:
 | Credenciales incorrectas | `password authentication failed` | Corrige `POSTGRES_USER`/`POSTGRES_PASSWORD`; `soit config show`. |
 | BD inexistente | `database ... does not exist` | Deja que `instance create` la cree o usa `db create`. |
 | `logfile` legacy | ruta `/var/log/odoo/odoo.log` | Re-ejecuta `instance create` para migrar a `/dev/stdout`. |
+| Filestore sin permiso | `PermissionError: ... '/var/lib/odoo/filestore'` | `sudo chown -R 101:101 <root>/stacks/<stack>/data` y re-ejecuta `instance create`. Las instancias nuevas crean `data/filestore|data/sessions|data/addons` y hacen `chown` si SOIT corre como root. |
 | Módulo/addon inválido | traceback Python | Revisa el addon y los logs. |
 | Falta de memoria | OOM kill, contenedor reiniciado | Revisa `docker inspect` y recursos del host. |
 

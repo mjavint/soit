@@ -19,6 +19,10 @@ en la operación diaria.
   hints para revisar `soit stack ps` y `soit config show`.
 - Si se detecta el `logfile` legacy, se sugiere re-ejecutar `instance create`
   para migrarlo.
+- Si Odoo falla con `PermissionError` en `/var/lib/odoo/filestore`, hay un hint
+  para `sudo chown -R 101:101 <root>/stacks/<stack>/data`. Además,
+  `instance create` crea `data/filestore`, `data/sessions` y `data/addons` y,
+  como root, ajusta el dueño de `data/` al UID/GID de la imagen Odoo.
 
 ## Logs de Odoo
 

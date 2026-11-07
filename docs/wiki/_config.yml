@@ -1,0 +1,16 @@
+title: SOIT Wiki
+description: Documentación operativa de SOIT (Secure Odoo Infra Tools)
+baseurl: /soit
+url: https://mjavint.github.io
+markdown: kramdown
+highlighter: rouge
+
+plugins:
+  - jekyll-optional-front-matter
+  - jekyll-titles-from-headings
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: "default"
