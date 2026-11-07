@@ -20,8 +20,17 @@ import (
 func (rt *Runtime) newCertCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "cert",
-		Aliases: []string{"certs"},
+		Aliases: []string{"certs", "certificate", "certificates"},
 		Short:   "Inspect and renew TLS certificates",
+		Long: `Inspect, issue and renew TLS certificates with certbot.
+
+The certbot container cannot signal nginx, so a host cron entry calls
+'soit cert reload-if-changed' after renewals. Use 'soit cert install-timer'
+to install it.`,
+		Example: `  soit cert list
+  soit cert issue odoo18.example.com --bootstrap
+  soit cert renew --simulate
+  soit cert install-timer --every-minutes 15`,
 	}
 	cmd.AddCommand(
 		rt.newCertListCmd(),
@@ -38,8 +47,11 @@ func (rt *Runtime) newCertCmd() *cobra.Command {
 
 func (rt *Runtime) newCertListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List certificates with domains and days remaining",
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List certificates with domains and days remaining",
+		Long:    `List every certificate under certbot/conf/live with its domains, expiry and issuer.`,
+		Example: "  soit cert list\n  soit cert list -o json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -59,6 +71,9 @@ func (rt *Runtime) newCertStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show certificate expiry (exit 3 with --check when renewal is due)",
+		Long: `Show certificate expiry. With --check it exits 3 when any certificate
+expires within the renewal window, which is useful for monitoring and CI.`,
+		Example: "  soit cert status\n  soit cert status --check -q",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -222,7 +237,13 @@ func (rt *Runtime) newCertRenewCmd() *cobra.Command {
 
 --simulate runs certbot's own --dry-run, which exercises the renewal flow
 without consuming rate limits. The global --dry-run instead performs no
-external action at all.`,
+external action at all.
+
+With a domain argument only that certificate is renewed; without it, certbot
+renews every certificate that is due.`,
+		Example: `  soit cert renew --simulate
+  soit cert renew
+  soit cert renew odoo18.example.com`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
@@ -267,8 +288,10 @@ external action at all.`,
 
 func (rt *Runtime) newCertReloadCmd() *cobra.Command {
 	return markMutating(&cobra.Command{
-		Use:   "reload",
-		Short: "Reload nginx now",
+		Use:     "reload",
+		Short:   "Reload nginx now",
+		Long:    `Reload nginx after verifying its configuration. Use this after changing a certificate or vhost manually.`,
+		Example: "  soit cert reload",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -287,6 +310,9 @@ func (rt *Runtime) newCertReloadIfChangedCmd() *cobra.Command {
 	return markMutating(&cobra.Command{
 		Use:   "reload-if-changed",
 		Short: "Reload nginx only when a certificate file changed (for cron)",
+		Long: `Reload nginx only when a certificate file is newer than the last recorded
+reload. This is what the cron timer calls, so it is safe to run frequently.`,
+		Example: "  soit cert reload-if-changed\n  soit cert reload-if-changed -q",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -322,6 +348,9 @@ func (rt *Runtime) newCertInstallTimerCmd() *cobra.Command {
 The certbot container cannot signal nginx (it has no docker socket), so a host
 timer calls "soit cert reload-if-changed" instead. Requires root unless
 --print-cron or --dry-run is used.`,
+		Example: `  sudo soit cert install-timer
+  soit cert install-timer --print-cron
+  soit cert install-timer --every-minutes 5 --dry-run`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -368,8 +397,10 @@ timer calls "soit cert reload-if-changed" instead. Requires root unless
 
 func (rt *Runtime) newCertUninstallTimerCmd() *cobra.Command {
 	return markMutating(&cobra.Command{
-		Use:   "uninstall-timer",
-		Short: "Remove the certificate reload cron entry",
+		Use:     "uninstall-timer",
+		Short:   "Remove the certificate reload cron entry",
+		Long:    `Remove /etc/cron.d/soit-cert-reload. Requires root unless --dry-run is used.`,
+		Example: "  sudo soit cert uninstall-timer",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if os.Geteuid() != 0 && !rt.Opts.DryRun {
 				return ui.Exitf(ui.ExitFailure, "removing %s requires root: sudo soit cert uninstall-timer", app.TimerCronPath)

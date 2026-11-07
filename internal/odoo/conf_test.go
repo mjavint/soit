@@ -53,6 +53,22 @@ func TestSetKeyNoChange(t *testing.T) {
 	}
 }
 
+func TestSetKeysAppliesMultipleKeys(t *testing.T) {
+	out, changed := SetKeys([]byte(sample), "options", [][2]string{
+		{"db_name", "new_db"},
+		{"logfile", "/dev/stdout"},
+	})
+	if !changed {
+		t.Fatal("expected a change")
+	}
+	text := string(out)
+	for _, want := range []string{"db_name = new_db", "logfile = /dev/stdout", "; keep this comment", "[other]"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q:\n%s", want, text)
+		}
+	}
+}
+
 func TestSetKeyInsertsMissingKey(t *testing.T) {
 	out, changed := SetKey([]byte(sample), "options", "admin_passwd", "abc123")
 	if !changed {

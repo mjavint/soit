@@ -10,10 +10,16 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/ydrsoluciones/soit/internal/ui"
 )
+
+// maxTailBytes bounds the output kept for streamed commands. It is enough to
+// retain a traceback or a compose error without growing with long builds.
+const maxTailBytes = 64 * 1024
 
 type Command struct {
 	Name   string
@@ -32,6 +38,30 @@ type Result struct {
 	Stdout   string
 	Stderr   string
 	ExitCode int
+}
+
+// tailBuffer keeps the last maxTailBytes written to it. Streamed commands use
+// it to preserve the end of stderr, where the real error usually is, while
+// still showing output live.
+type tailBuffer struct {
+	mu  sync.Mutex
+	buf []byte
+}
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf = append(t.buf, p...)
+	if len(t.buf) > maxTailBytes {
+		t.buf = t.buf[len(t.buf)-maxTailBytes:]
+	}
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return string(t.buf)
 }
 
 type Runner interface {
@@ -67,6 +97,7 @@ func (l *Local) run(ctx context.Context, c Command, stream bool) (Result, error)
 		cmd.Stdin = os.Stdin
 	}
 	var stdout, stderr bytes.Buffer
+	var streamOut, streamErr *tailBuffer
 	if stream {
 		cmd.Stdout = c.Stdout
 		cmd.Stderr = c.Stderr
@@ -76,6 +107,12 @@ func (l *Local) run(ctx context.Context, c Command, stream bool) (Result, error)
 		if cmd.Stderr == nil {
 			cmd.Stderr = l.UI.Err()
 		}
+		// Keep the tail of streamed output so a failed command can explain
+		// what happened instead of only reporting its exit code.
+		streamOut = &tailBuffer{}
+		streamErr = &tailBuffer{}
+		cmd.Stdout = io.MultiWriter(cmd.Stdout, streamOut)
+		cmd.Stderr = io.MultiWriter(cmd.Stderr, streamErr)
 	} else {
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
@@ -89,13 +126,25 @@ func (l *Local) run(ctx context.Context, c Command, stream bool) (Result, error)
 
 	err := cmd.Run()
 	res := Result{Stdout: stdout.String(), Stderr: stderr.String()}
+	if streamOut != nil {
+		res.Stdout = streamOut.String()
+	}
+	if streamErr != nil {
+		res.Stderr = streamErr.String()
+	}
 	if cmd.ProcessState != nil {
 		res.ExitCode = cmd.ProcessState.ExitCode()
 	}
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
-			return res, &Error{Command: Format(c.Name, c.Args), ExitCode: res.ExitCode, Stderr: strings.TrimSpace(res.Stderr), Err: err}
+			return res, &Error{
+				Command:  Format(c.Name, c.Args),
+				ExitCode: res.ExitCode,
+				Stdout:   strings.TrimSpace(res.Stdout),
+				Stderr:   strings.TrimSpace(res.Stderr),
+				Err:      err,
+			}
 		}
 		return res, fmt.Errorf("%s: %w", Format(c.Name, c.Args), err)
 	}
@@ -115,16 +164,23 @@ func (l *Local) Stream(ctx context.Context, c Command) error {
 type Error struct {
 	Command  string
 	ExitCode int
+	Stdout   string
 	Stderr   string
 	Err      error
 }
 
 func (e *Error) Error() string {
 	msg := fmt.Sprintf("%s exited with code %d", e.Command, e.ExitCode)
-	if e.Stderr != "" {
-		msg += ": " + firstLine(e.Stderr)
+	if detail := e.Detail(); detail != "" {
+		msg += ": " + detail
 	}
 	return msg
+}
+
+// Detail returns the most relevant line from the captured output. Stderr is
+// considered after stdout so a real error there wins over progress output.
+func (e *Error) Detail() string {
+	return SummarizeOutput(e.Stdout + "\n" + e.Stderr)
 }
 
 func (e *Error) Unwrap() error { return e.Err }
@@ -138,15 +194,71 @@ func ExitCodeOf(err error) int {
 	return -1
 }
 
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if idx := strings.IndexByte(s, '\n'); idx >= 0 {
-		return s[:idx]
+var (
+	ansiRe              = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
+	benignFontWarningRe = regexp.MustCompile(`(?i)can't find \.pfb for face`)
+)
+
+// SummarizeOutput extracts the line most likely to explain a failure. Docker
+// and Odoo print progress and benign warnings (for example ReportLab's
+// "Can't find .pfb for face 'Courier'") around the real error; showing the
+// first line alone hides the cause.
+func SummarizeOutput(s string) string {
+	s = ansiRe.ReplaceAllString(s, "")
+	lines := strings.Split(s, "\n")
+	meaningful := make([]string, 0, len(lines))
+	for _, raw := range lines {
+		line := strings.TrimSpace(raw)
+		if line == "" || benignFontWarningRe.MatchString(line) {
+			continue
+		}
+		if isProgressLine(line) {
+			continue
+		}
+		meaningful = append(meaningful, line)
 	}
-	if len(s) > 300 {
-		return s[:300] + "…"
+	if len(meaningful) == 0 {
+		return ""
 	}
-	return s
+	for i := len(meaningful) - 1; i >= 0; i-- {
+		if looksLikeFailure(meaningful[i]) {
+			return truncateLine(meaningful[i], 300)
+		}
+	}
+	return truncateLine(meaningful[len(meaningful)-1], 300)
+}
+
+func isProgressLine(line string) bool {
+	for _, prefix := range []string{
+		"[+]", "✔", "⠿", "Container ", "Network ", "Volume ",
+	} {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func looksLikeFailure(line string) bool {
+	lower := strings.ToLower(line)
+	for _, marker := range []string{
+		"error", "fatal", "panic", "exception", "traceback", "failed",
+		"denied", "refused", "does not exist", "could not", "cannot",
+		"no such", "unable to", "invalid", "killed", "segmentation",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func truncateLine(s string, max int) string {
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max]) + "…"
 }
 
 // Format renders a command for logs, quoting arguments with spaces.

@@ -25,9 +25,11 @@ func main() {
 			if exitErr.Err != nil {
 				fmt.Fprintln(os.Stderr, "soit:", exitErr.Err)
 			}
+			ui.PrintHints(os.Stderr, err)
 			os.Exit(exitErr.Code)
 		}
 		fmt.Fprintln(os.Stderr, "soit:", err)
+		ui.PrintHints(os.Stderr, err)
 		if isUsageError(err) {
 			os.Exit(ui.ExitUsage)
 		}
@@ -41,8 +43,8 @@ func isUsageError(err error) bool {
 	msg := err.Error()
 	for _, marker := range []string{
 		"unknown command", "unknown flag", "unknown shorthand",
-		"requires at least", "accepts at most", "accepts between",
-		"required flag(s)", "invalid argument", "invalid value",
+		"flag needs an argument", "requires at least", "accepts at most", "accepts between",
+		"arg(s), received", "required flag(s)", "invalid argument", "invalid value",
 	} {
 		if strings.Contains(msg, marker) {
 			return true

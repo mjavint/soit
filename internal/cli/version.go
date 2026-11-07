@@ -13,6 +13,10 @@ func newVersionCmd(version, commit, date string) *cobra.Command {
 	return skipPrepare(&cobra.Command{
 		Use:   "version",
 		Short: "Print version information",
+		Long: `Print the build version, commit, build date, Go version and platform.
+
+Use -o json for machine-readable output.`,
+		Example: "  soit version\n  soit version -o json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			info := map[string]string{
 				"version":  version,

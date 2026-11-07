@@ -26,11 +26,31 @@ func (rt *Runtime) restoreDeps(a *app.App) restore.Deps {
 	}
 }
 
+// dbHints adds the usual checks when a PostgreSQL command cannot reach the
+// infra db service. It keeps the original error and only adds suggestions.
+func dbHints(err error, envFile string) error {
+	if err == nil {
+		return nil
+	}
+	return ui.WithHints(err,
+		"check PostgreSQL: soit stack ps",
+		"start the infrastructure: soit stack up",
+		fmt.Sprintf("verify POSTGRES_USER/POSTGRES_PASSWORD in %s: soit config show", envFile),
+	)
+}
+
 func (rt *Runtime) newDBCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "db",
-		Aliases: []string{"database"},
+		Aliases: []string{"database", "databases"},
 		Short:   "Manage PostgreSQL databases",
+		Long: `Manage PostgreSQL databases inside the infra db container.
+
+All commands use psql without a shell, so passwords never appear in argv.
+Use 'soit db restore' for Odoo ZIP backups (database + filestore).`,
+		Example: `  soit db list
+  soit db create staging
+  soit db restore backup.zip --db staging --stack odoo18c`,
 	}
 	cmd.AddCommand(
 		rt.newDBListCmd(),
@@ -43,8 +63,11 @@ func (rt *Runtime) newDBCmd() *cobra.Command {
 
 func (rt *Runtime) newDBListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List databases",
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List databases",
+		Long:    `List non-template PostgreSQL databases in the infra db container.`,
+		Example: "  soit db list\n  soit db list -o json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -52,7 +75,7 @@ func (rt *Runtime) newDBListCmd() *cobra.Command {
 			}
 			names, err := a.DB().List(cmd.Context())
 			if err != nil {
-				return err
+				return dbHints(err, a.Cfg.EnvFile)
 			}
 			if rt.json() {
 				return rt.UI.PrintJSON(names)
@@ -67,9 +90,11 @@ func (rt *Runtime) newDBListCmd() *cobra.Command {
 
 func (rt *Runtime) newDBCreateCmd() *cobra.Command {
 	return markMutating(&cobra.Command{
-		Use:   "create <name>",
-		Short: "Create a database if it does not exist",
-		Args:  cobra.ExactArgs(1),
+		Use:     "create <name>",
+		Short:   "Create a database if it does not exist",
+		Long:    `Create a UTF8 database owned by POSTGRES_USER. Re-running is safe: an existing database is left untouched.`,
+		Example: "  soit db create staging\n  soit db create staging --dry-run",
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -81,7 +106,7 @@ func (rt *Runtime) newDBCreateCmd() *cobra.Command {
 			}
 			exists, err := a.DB().Exists(cmd.Context(), name)
 			if err != nil {
-				return err
+				return dbHints(err, a.Cfg.EnvFile)
 			}
 			if exists {
 				rt.UI.Info("database %s already exists (no changes)", name)
@@ -92,7 +117,7 @@ func (rt *Runtime) newDBCreateCmd() *cobra.Command {
 				return nil
 			}
 			if err := a.DB().Create(cmd.Context(), name); err != nil {
-				return err
+				return dbHints(err, a.Cfg.EnvFile)
 			}
 			rt.UI.Success("database %s created", name)
 			return nil
@@ -105,7 +130,13 @@ func (rt *Runtime) newDBDropCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "drop <name>",
 		Short: "Drop a database (requires --yes)",
-		Args:  cobra.ExactArgs(1),
+		Long: `Drop a database. Because this is destructive, it requires --yes.
+
+Use --terminate to disconnect active clients first (DROP ... WITH (FORCE)).
+This does not delete filestores or nginx configuration.`,
+		Example: `  soit db drop staging --yes
+  soit db drop staging --terminate --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -115,23 +146,30 @@ func (rt *Runtime) newDBDropCmd() *cobra.Command {
 			if err := naming.DBName(name); err != nil {
 				return err
 			}
+			// Ask for confirmation before touching PostgreSQL: this works
+			// even when the db service is down and avoids a misleading
+			// "service not running" error for a missing --yes.
+			if !rt.Opts.Yes && !rt.Opts.DryRun {
+				return ui.WithHints(
+					ui.Exitf(ui.ExitUsage, "dropping %s is destructive; re-run with --yes to confirm", name),
+					"this deletes the database but keeps filestores and nginx configuration",
+					fmt.Sprintf("if you are sure: soit db drop %s --yes", name),
+				)
+			}
 			exists, err := a.DB().Exists(cmd.Context(), name)
 			if err != nil {
-				return err
+				return dbHints(err, a.Cfg.EnvFile)
 			}
 			if !exists {
 				rt.UI.Info("database %s does not exist (no changes)", name)
 				return nil
-			}
-			if !rt.Opts.Yes && !rt.Opts.DryRun {
-				return ui.Exitf(ui.ExitUsage, "dropping %s is destructive; re-run with --yes to confirm", name)
 			}
 			if rt.Opts.DryRun {
 				rt.UI.Plan("-", "drop database %s", name)
 				return nil
 			}
 			if err := a.DB().Drop(cmd.Context(), name, terminate); err != nil {
-				return err
+				return dbHints(err, a.Cfg.EnvFile)
 			}
 			rt.UI.Success("database %s dropped", name)
 			return nil
@@ -151,18 +189,38 @@ func (rt *Runtime) newDBRestoreCmd() *cobra.Command {
 The dump is streamed over stdin into the db container (no fixed filenames, no
 password in argv). An existing database is never replaced unless
 --on-exists=replace and --yes are given. The filestore is synced with
-rsync-like semantics and the odoo.conf db_name is converged.`,
-		Example: "  soit db restore dbs/odoo17_ydr_prod.zip --db ydr_prod --stack ydrsoluciones\n  soit db restore backup.zip --db test_db --on-exists=replace --yes",
-		Args:    cobra.ExactArgs(1),
+rsync-like semantics and the odoo.conf db_name is converged.
+
+When the target stack does not exist yet, create it first with --skip-init:
+  soit instance create demo.example.com --odoo-version 18.0 --skip-init
+  soit db restore backup.zip --db demo --stack demo`,
+		Example: `  soit db restore dbs/odoo18_backup.zip --db odoo18c --stack odoo18c
+  soit db restore backup.zip --db test_db --on-exists=replace --yes
+  soit db restore backup.zip --db demo --stack demo --filestore=skip`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return ui.WithHints(
+					ui.Exitf(ui.ExitUsage, "db restore requires exactly one backup path, e.g. backup.zip"),
+					"example: soit db restore backup.zip --db odoo18c --stack odoo18c",
+					"run 'soit db restore --help' to see every flag",
+				)
+			}
+			database, _ := cmd.Flags().GetString("db")
+			if database == "" {
+				return ui.WithHints(
+					ui.Exitf(ui.ExitUsage, "--db is required"),
+					"example: soit db restore backup.zip --db odoo18c --stack odoo18c",
+					"the database name is the target that will receive the dump",
+				)
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
 				return err
 			}
 			opts.Zip = args[0]
-			if opts.Database == "" {
-				return ui.Exitf(ui.ExitUsage, "--db is required")
-			}
 			result, err := restore.Restore(cmd.Context(), rt.restoreDeps(a), opts)
 			if err != nil {
 				return err

@@ -8,6 +8,7 @@ import (
 
 	"github.com/ydrsoluciones/soit/internal/app"
 	"github.com/ydrsoluciones/soit/internal/service"
+	"github.com/ydrsoluciones/soit/internal/ui"
 )
 
 func (rt *Runtime) serviceDeps(a *app.App) service.Deps {
@@ -27,8 +28,17 @@ func (rt *Runtime) serviceDeps(a *app.App) service.Deps {
 
 func (rt *Runtime) newServiceCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "service",
-		Short: "Expose non-Odoo services behind nginx with TLS",
+		Use:     "service",
+		Aliases: []string{"services"},
+		Short:   "Expose non-Odoo services behind nginx with TLS",
+		Long: `Expose non-Odoo backends (pgadmin, portainer, dashboards, ...) behind nginx
+with a TLS certificate and optional HTTP basic auth.
+
+Sites are managed files under nginx/conf.d. Removing a site keeps its
+certificate; disable/enable toggles the site without deleting it.`,
+		Example: `  soit service list
+  soit service expose pgadmin.example.com --backend pgadmin:80 --auth-basic
+  soit service disable pgadmin.example.com`,
 	}
 	cmd.AddCommand(
 		rt.newServiceListCmd(),
@@ -42,8 +52,14 @@ func (rt *Runtime) newServiceCmd() *cobra.Command {
 
 func (rt *Runtime) newServiceListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List nginx sites, including disabled ones",
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List nginx sites, including disabled ones",
+		Long: `List every nginx site with its backend, certificate, enabled state and owner.
+
+Owner "soit" means the file has the managed-by marker and can be updated by
+this tool; "user" means it was created manually and is left untouched.`,
+		Example: "  soit service list\n  soit service list -o json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -81,16 +97,35 @@ func (rt *Runtime) newServiceListCmd() *cobra.Command {
 func (rt *Runtime) newServiceExposeCmd() *cobra.Command {
 	opts := service.ExposeOptions{}
 	cmd := &cobra.Command{
-		Use:   "expose <domain>",
-		Short: "Expose a backend with TLS (idempotent)",
+		Use:     "expose <domain>",
+		Aliases: []string{"add"},
+		Short:   "Expose a backend with TLS (idempotent)",
 		Long: `Expose any backend behind nginx.
 
 The backend is used verbatim (host:port), without assuming an "odoo-" prefix.
-Certificates are reused when they already cover the domain.`,
+Certificates are reused when they already cover the domain. Use --auth-basic
+to protect the site; the generated password is printed only once.`,
 		Example: `  soit service expose pgadmin.example.com --backend pgadmin:80 --auth-basic
   soit service expose portainer.example.com --backend portainer:9000
   soit service expose odoo18.example.com --backend odoo-odoo18:8069 --websocket odoo-odoo18:8072`,
-		Args: cobra.ExactArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return ui.WithHints(
+					ui.Exitf(ui.ExitUsage, "service expose requires exactly one domain, e.g. pgadmin.example.com"),
+					"example: soit service expose pgadmin.example.com --backend pgadmin:80",
+					"run 'soit service expose --help' to see every flag",
+				)
+			}
+			backend, _ := cmd.Flags().GetString("backend")
+			if backend == "" {
+				return ui.WithHints(
+					ui.Exitf(ui.ExitUsage, "--backend is required (host:port)"),
+					"example: soit service expose pgadmin.example.com --backend pgadmin:80",
+					"the backend is the container/service name and port, without an http:// prefix",
+				)
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -151,9 +186,11 @@ Certificates are reused when they already cover the domain.`,
 
 func (rt *Runtime) newServiceRemoveCmd() *cobra.Command {
 	return markMutating(&cobra.Command{
-		Use:   "remove <domain>",
-		Short: "Remove an nginx site (certificate is kept)",
-		Args:  cobra.ExactArgs(1),
+		Use:     "remove <domain>",
+		Short:   "Remove an nginx site (certificate is kept)",
+		Long:    `Remove an nginx site and reload nginx. The certificate is not deleted, so a later expose can reuse it.`,
+		Example: "  soit service remove pgadmin.example.com",
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -175,9 +212,11 @@ func (rt *Runtime) newServiceRemoveCmd() *cobra.Command {
 
 func (rt *Runtime) newServiceDisableCmd() *cobra.Command {
 	return markMutating(&cobra.Command{
-		Use:   "disable <domain>",
-		Short: "Move a site to conf.d/.disabled and reload nginx",
-		Args:  cobra.ExactArgs(1),
+		Use:     "disable <domain>",
+		Short:   "Move a site to conf.d/.disabled and reload nginx",
+		Long:    `Disable a site without deleting it. The file moves to nginx/conf.d/.disabled and nginx is reloaded.`,
+		Example: "  soit service disable pgadmin.example.com",
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -199,9 +238,11 @@ func (rt *Runtime) newServiceDisableCmd() *cobra.Command {
 
 func (rt *Runtime) newServiceEnableCmd() *cobra.Command {
 	return markMutating(&cobra.Command{
-		Use:   "enable <domain>",
-		Short: "Restore a site from conf.d/.disabled and reload nginx",
-		Args:  cobra.ExactArgs(1),
+		Use:     "enable <domain>",
+		Short:   "Restore a site from conf.d/.disabled and reload nginx",
+		Long:    `Restore a previously disabled site and reload nginx.`,
+		Example: "  soit service enable pgadmin.example.com",
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {

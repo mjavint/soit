@@ -160,6 +160,17 @@ func NewRootCmd(version, commit, date string) *cobra.Command {
 		},
 	}
 	root.SetVersionTemplate("soit {{.Version}}\n")
+	root.SuggestionsMinimumDistance = 2
+	root.AddGroup(
+		&cobra.Group{ID: "start", Title: "Getting started:"},
+		&cobra.Group{ID: "infra", Title: "Infrastructure:"},
+		&cobra.Group{ID: "instances", Title: "Instances and services:"},
+		&cobra.Group{ID: "data", Title: "Data and certificates:"},
+		&cobra.Group{ID: "meta", Title: "Other:"},
+	)
+	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		return ui.WithHints(err, fmt.Sprintf("run '%s --help' to see valid flags and examples", c.CommandPath()))
+	})
 
 	pf := root.PersistentFlags()
 	pf.StringVar(&rt.Opts.Root, "root", "", "infrastructure root (default: auto-detect docker-compose.infra.yml)")
@@ -188,6 +199,31 @@ func NewRootCmd(version, commit, date string) *cobra.Command {
 		rt.newServiceCmd(),
 		rt.newDBCmd(),
 	)
+	groups := map[string]string{
+		"doctor":   "start",
+		"config":   "start",
+		"stack":    "infra",
+		"instance": "instances",
+		"service":  "instances",
+		"cert":     "data",
+		"db":       "data",
+		"version":  "meta",
+	}
+	for _, c := range root.Commands() {
+		if group, ok := groups[c.Name()]; ok {
+			c.GroupID = group
+		}
+	}
+	// Add the built-in help/completion commands now so they also appear in the
+	// "Other" group instead of Cobra's "Additional Commands" section.
+	root.InitDefaultHelpCmd()
+	root.InitDefaultCompletionCmd()
+	for _, c := range root.Commands() {
+		switch c.Name() {
+		case "help", "completion":
+			c.GroupID = "meta"
+		}
+	}
 
 	// Hidden migration aliases so existing muscle memory keeps working.
 	root.AddCommand(
@@ -235,7 +271,14 @@ Common flows:
   soit doctor
   soit stack up
   soit instance create odoo18.example.com --odoo-version 18.0
+  soit instance status
+  soit stack logs odoo18c --follow=false
   soit service expose pgadmin.example.com --backend pgadmin:80 --auth-basic
   soit cert renew --simulate
   soit db restore dbs/backup.zip --db ydr_prod --stack ydrsoluciones
+
+Help:
+  soit help <command>          show the full help for a command
+  soit <command> --help        same, from the command itself
+  USAGE.md                     complete reference with flows and examples
 `

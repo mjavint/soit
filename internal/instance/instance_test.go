@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ydrsoluciones/soit/internal/infra"
+	"github.com/ydrsoluciones/soit/internal/runner"
 )
 
 func TestCreateRequiresOdooVersion(t *testing.T) {
@@ -38,5 +39,58 @@ func TestOdooVersionFromStack(t *testing.T) {
 func TestOdooVersionFromStackMissing(t *testing.T) {
 	if got := OdooVersionFromStack(infra.Stack{ComposeFile: filepath.Join(t.TempDir(), "nope.yml")}); got != "" {
 		t.Fatalf("got %q, want empty", got)
+	}
+}
+
+func TestInitHintsExplainFontWarning(t *testing.T) {
+	hints := initHints(
+		"Warn: Can't find .pfb for face 'Courier'\n",
+		"odoo18c", "odoo18c", "/srv/odoo-infra/.env",
+	)
+	joined := strings.Join(hints, "\n")
+	for _, want := range []string{
+		"harmless",
+		"soit stack logs odoo18c",
+		"--skip-init",
+		"soit db restore",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("hints %q must contain %q", joined, want)
+		}
+	}
+}
+
+func TestInitHintsSuggestPostgresChecks(t *testing.T) {
+	hints := initHints(
+		`psycopg2.OperationalError: FATAL: password authentication failed for user "odoo"`,
+		"odoo18c", "odoo18c", "/srv/odoo-infra/.env",
+	)
+	joined := strings.Join(hints, "\n")
+	for _, want := range []string{"soit stack ps", "soit config show", "/srv/odoo-infra/.env"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("hints %q must contain %q", joined, want)
+		}
+	}
+}
+
+func TestInitHintsSuggestLogfileMigration(t *testing.T) {
+	hints := initHints(
+		"OSError: [Errno 2] No such file or directory: '/var/log/odoo/odoo.log'",
+		"odoo18c", "odoo18c", "/srv/odoo-infra/.env",
+	)
+	joined := strings.Join(hints, "\n")
+	for _, want := range []string{"legacy Odoo logfile", "logfile = /dev/stdout", "soit stack compose odoo18c run"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("hints %q must contain %q", joined, want)
+		}
+	}
+}
+
+func TestMentionsFontWarning(t *testing.T) {
+	if !mentionsFontWarning(runner.Result{Stderr: "Warn: Can't find .pfb for face 'Courier'"}) {
+		t.Fatal("expected the font warning to be detected")
+	}
+	if mentionsFontWarning(runner.Result{Stderr: "everything is fine"}) {
+		t.Fatal("unexpected font warning")
 	}
 }

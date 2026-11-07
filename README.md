@@ -13,6 +13,9 @@ reloads.
 
 > **Referencia completa de argumentos y flags:** [`USAGE.md`](USAGE.md)
 > (sintaxis, defaults, contexto y ejemplos por comando).
+>
+> **Wiki operativa:** [`docs/wiki/Home.md`](docs/wiki/Home.md)
+> (instalación, flujos, runbook, troubleshooting, arquitectura y releases).
 
 ---
 
@@ -129,8 +132,9 @@ Hidden aliases keep old habits working: `up`, `down`, `start`, `stop`,
 | `stacks/<name>/docker-compose.yml` | `# managed-by: soit` |
 | `stacks/<name>/odoo.conf` (new instances) | `# managed-by: soit` |
 
-Targeted edits to an existing `odoo.conf` (only `db_name`) are allowed and
-backed up, even without the marker.
+Targeted edits to an existing `odoo.conf` are allowed and backed up: `db_name`
+is converged even without the marker, and managed files also get a one-time
+migration of the old `logfile` value.
 
 ## Instance creation
 
@@ -156,8 +160,20 @@ Steps, all skipped when already satisfied:
 5. Bootstrap HTTP-01, probe it, issue the certificate, then write the TLS
    vhost.
 6. Initialize Odoo (`--init=base`) only when the database has no tables.
+   Odoo logs are forced to stderr for this one-shot run, so a failure shows
+   the real exception instead of only an exit code.
 7. `docker compose up -d --wait`, install the reload timer (unless
    `--no-timer`), and wait for `/web/health`.
+
+Generated `odoo.conf` files use `logfile = /dev/stdout`, so Odoo logs are
+visible through `soit stack logs`. Existing managed stacks are migrated to
+that value the next time `instance create` runs.
+
+If initialization fails, soit ignores the harmless ReportLab warning
+`Can't find .pfb for face 'Courier'` when selecting the error summary and
+prints actionable hints: inspect `soit stack logs <stack>`, retry manually with
+`--logfile=/dev/stderr`, or create with `--skip-init` and restore a dump with
+`soit db restore`.
 
 ## Restore
 
@@ -253,4 +269,5 @@ internal/templates  embedded nginx/compose/odoo templates
 internal/naming     validation shared by every command
 internal/runner     the only place that executes processes
 internal/ui         text/JSON output and exit codes
+docs/wiki           operational wiki (install, runbook, troubleshooting)
 ```

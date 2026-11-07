@@ -37,7 +37,14 @@ func (rt *Runtime) newDoctorCmd() *cobra.Command {
 		Long: `Run read-only diagnostics.
 
 Warnings are advisory; with --strict they make the command exit 3. Hard errors
-exit 1. Nothing is modified.`,
+exit 1. Nothing is modified.
+
+Checks include Docker/Compose, the root and .env permissions, the shared
+network, running infra services, certificates, the renewal timer, unpinned
+:latest images and secrets stored in clear text.`,
+		Example: `  soit doctor
+  soit doctor --strict
+  soit doctor -o json`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {

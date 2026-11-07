@@ -9,6 +9,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ydrsoluciones/soit/internal/runner"
@@ -16,6 +17,20 @@ import (
 )
 
 const Binary = "docker"
+
+// lockedWriter serializes stdout and stderr when both are routed to the same
+// diagnostic writer. os.Stderr is already safe, but tests often use a
+// bytes.Buffer, which is not.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
 
 type Client struct {
 	R       runner.Runner
@@ -179,6 +194,27 @@ func (c *Client) ExecCapture(ctx context.Context, opts ExecOptions, argv []strin
 }
 
 func (c *Client) Run(ctx context.Context, service string, noTTY bool, entrypoint string, stdin io.Reader, argv ...string) error {
+	return c.stream(ctx, stdin, c.runArgs(service, noTTY, entrypoint, argv)...)
+}
+
+// RunCapture behaves like Run but returns the captured output as well. Output
+// is still streamed to stderr, so long initializations remain visible without
+// mixing with JSON/table results on stdout.
+func (c *Client) RunCapture(ctx context.Context, service string, noTTY bool, entrypoint string, stdin io.Reader, argv ...string) (runner.Result, error) {
+	cmd := c.cmd(c.runArgs(service, noTTY, entrypoint, argv)...)
+	cmd.Stdin = stdin
+	if c.UI != nil {
+		// One-shot initialization output is diagnostic, not a result: send it
+		// to stderr so `-o json` and tables on stdout stay machine-readable.
+		// The same writer receives stdout and stderr concurrently.
+		diag := &lockedWriter{w: c.UI.Err()}
+		cmd.Stdout = diag
+		cmd.Stderr = diag
+	}
+	return c.R.Run(ctx, cmd)
+}
+
+func (c *Client) runArgs(service string, noTTY bool, entrypoint string, argv []string) []string {
 	args := []string{"run", "--rm"}
 	if noTTY {
 		args = append(args, "-T")
@@ -187,8 +223,7 @@ func (c *Client) Run(ctx context.Context, service string, noTTY bool, entrypoint
 		args = append(args, "--entrypoint", entrypoint)
 	}
 	args = append(args, service)
-	args = append(args, argv...)
-	return c.stream(ctx, stdin, args...)
+	return append(args, argv...)
 }
 
 func (c *Client) Config(ctx context.Context) (runner.Result, error) {

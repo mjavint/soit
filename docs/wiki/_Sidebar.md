@@ -1,0 +1,17 @@
+## SOIT
+
+- [Inicio](Home)
+- [Instalación y primeros pasos](Instalacion-y-Primeros-Pasos)
+- [Configuración](Configuracion)
+- [Referencia de comandos](Referencia-de-Comandos)
+- [Instancias Odoo](Instancias-Odoo)
+- [Stacks y servicios](Stacks-y-Servicios)
+- [Bases de datos y restore](Bases-de-Datos-y-Restore)
+- [TLS y certificados](TLS-y-Certificados)
+- [Operación y runbook](Operacion-y-Runbook)
+- [Troubleshooting](Troubleshooting)
+- [Arquitectura](Arquitectura)
+- [CI y releases](CI-y-Releases)
+- [Preguntas frecuentes](Preguntas-Frecuentes)
+- [Migración y alias](Migracion-y-Alias)
+- [Novedades](Novedades)

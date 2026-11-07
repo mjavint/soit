@@ -2,11 +2,13 @@ package cli
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/ydrsoluciones/soit/internal/app"
 	"github.com/ydrsoluciones/soit/internal/instance"
+	"github.com/ydrsoluciones/soit/internal/ui"
 )
 
 func (rt *Runtime) instanceDeps(a *app.App) instance.Deps {
@@ -30,8 +32,15 @@ func (rt *Runtime) instanceDeps(a *app.App) instance.Deps {
 
 func (rt *Runtime) newInstanceCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "instance",
-		Short: "Create and inspect Odoo instances (stack + DB + TLS)",
+		Use:     "instance",
+		Aliases: []string{"instances"},
+		Short:   "Create and inspect Odoo instances (stack + DB + TLS)",
+		Long: `Create and inspect complete Odoo instances.
+
+An instance is a stack (docker-compose.yml + odoo.conf), a PostgreSQL
+database, a TLS vhost and the certificate that covers its domain. Creating an
+instance is idempotent: existing resources are reused and only missing or
+drifted pieces are changed.`,
 	}
 	cmd.AddCommand(rt.newInstanceCreateCmd(), rt.newInstanceStatusCmd(), rt.newInstanceListCmd())
 	return cmd
@@ -41,8 +50,9 @@ func (rt *Runtime) newInstanceCreateCmd() *cobra.Command {
 	opts := instance.CreateOptions{}
 	var noTimer bool
 	cmd := &cobra.Command{
-		Use:   "create <domain> --odoo-version <version>",
-		Short: "Create or converge an Odoo instance with TLS",
+		Use:     "create <domain> --odoo-version <version>",
+		Aliases: []string{"new"},
+		Short:   "Create or converge an Odoo instance with TLS",
 		Long: `Create or converge an Odoo instance.
 
 The Odoo version is a per-instance argument (--odoo-version), not an infra
@@ -50,17 +60,46 @@ The Odoo version is a per-instance argument (--odoo-version), not an infra
 
 The command verifies DNS, creates the stack and database only when missing,
 issues a certificate only when needed, configures nginx, initializes Odoo only
-on an empty database and waits for health. Re-running it is safe.`,
-		Example: "  soit instance create odoo17c.example.com --odoo-version 17.0\n  soit instance create odoo18.example.com --odoo-version 18.0 --dry-run",
-		Args:    cobra.ExactArgs(1),
+on an empty database and waits for health. Re-running it is safe.
+
+Use --skip-init when the database will be populated by 'soit db restore'.
+Use --skip-tls for private/staging instances that do not need a certificate.
+If initialization fails, soit prints the Odoo error and the commands needed to
+inspect the stack.`,
+		Example: `  # Production instance
+  soit instance create odoo18.example.com --odoo-version 18.0
+
+  # Plan only; no changes
+  soit instance create odoo18.example.com --odoo-version 18.0 --dry-run
+
+  # Private/staging instance without DNS or TLS
+  soit instance create odoo18.internal --odoo-version 18.0 --skip-dns --skip-tls
+
+  # You will restore a backup instead of initializing base
+  soit instance create demo.example.com --odoo-version 17.0 --skip-init`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return ui.WithHints(
+					ui.Exitf(ui.ExitUsage, "instance create requires exactly one domain, e.g. odoo18.example.com"),
+					"example: soit instance create odoo18.example.com --odoo-version 18.0",
+					"run 'soit instance create --help' to see every flag",
+				)
+			}
+			version, _ := cmd.Flags().GetString("odoo-version")
+			if version == "" {
+				return ui.WithHints(
+					ui.Exitf(ui.ExitUsage, "--odoo-version is required (e.g. --odoo-version 17.0); the version is a per-instance argument, not an infra .env value"),
+					"example: soit instance create odoo18.example.com --odoo-version 18.0",
+					"run 'soit instance create --help' to see every flag",
+				)
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.Domain = args[0]
 			a, err := rt.app()
 			if err != nil {
 				return err
-			}
-			opts.Domain = args[0]
-			if opts.OdooVersion == "" {
-				return fmt.Errorf("--odoo-version is required (e.g. --odoo-version 17.0); the version is a per-instance argument, not an infra .env value")
 			}
 			opts.InstallTimer = !noTimer
 			opts.Force = rt.Opts.Force
@@ -88,6 +127,9 @@ on an empty database and waits for health. Re-running it is safe.`,
 			} else {
 				rt.UI.Info("instance already converged (no changes)")
 			}
+			if !result.DryRun {
+				rt.UI.Hint("next: soit instance status %s  ·  soit stack logs %s --follow=false", result.Stack, result.Stack)
+			}
 			return nil
 		},
 	}
@@ -100,19 +142,28 @@ on an empty database and waits for health. Re-running it is safe.`,
 	f.BoolVar(&opts.AllowDNSMismatch, "allow-dns-mismatch", false, "warn instead of failing when DNS does not match")
 	f.BoolVar(&opts.SkipTLS, "skip-tls", false, "create stack and database without TLS")
 	f.BoolVar(&opts.SkipChallenge, "skip-challenge", false, "do not probe the HTTP-01 path before requesting a certificate")
-	f.BoolVar(&opts.SkipInit, "skip-init", false, "do not run odoo --init=base on an empty database")
+	f.BoolVar(&opts.SkipInit, "skip-init", false, "skip odoo --init=base; use when restoring a dump with 'soit db restore'")
 	f.BoolVar(&noTimer, "no-timer", false, "do not install the certificate reload timer")
 	f.IntVar(&opts.TimerEvery, "timer-every", 15, "certificate reload check interval in minutes")
 	f.StringVar(&opts.AdminPasswd, "admin-passwd", "", "Odoo admin_passwd (default: SOIT_ODOO_ADMIN_PASSWD or generated)")
 	f.IntVar(&opts.Workers, "workers", 4, "Odoo worker processes")
+	f.DurationVar(&opts.WaitTimeout, "wait-timeout", 180*time.Second, "how long to wait for the stack to become healthy")
 	return markMutating(cmd)
 }
 
 func (rt *Runtime) newInstanceStatusCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "status [stack]",
-		Short: "Show DNS, database, certificate and health for one stack",
-		Args:  cobra.MaximumNArgs(1),
+		Use:     "status [stack]",
+		Aliases: []string{"show"},
+		Short:   "Show DNS, database, certificate and health for one stack",
+		Long: `Show the state of one instance, or of every instance when no stack is given.
+
+The report includes the domain, pinned Odoo version, database and table count,
+certificate expiry and the health reported by docker compose.`,
+		Example: `  soit instance status
+  soit instance status odoo18c
+  soit instance status odoo18c -o json`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -146,8 +197,12 @@ func (rt *Runtime) newInstanceStatusCmd() *cobra.Command {
 
 func (rt *Runtime) newInstanceListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List Odoo stacks with their domain, database and certificate",
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List Odoo stacks with their domain, database and certificate",
+		Long: `List every Odoo stack with its domain, pinned Odoo version, database,
+certificate and health. Equivalent to 'soit instance status' without a stack.`,
+		Example: "  soit instance list\n  soit instance list -o json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {

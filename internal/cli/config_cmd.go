@@ -27,6 +27,13 @@ func (rt *Runtime) newConfigCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Show and validate the effective configuration",
+		Long: `Show and validate the effective configuration.
+
+Precedence is flags > environment > .env > defaults. Secrets are always
+redacted in the output.`,
+		Example: `  soit config show
+  soit config show -o json
+  soit config validate`,
 	}
 	cmd.AddCommand(rt.newConfigShowCmd(), rt.newConfigValidateCmd())
 	return cmd
@@ -36,6 +43,10 @@ func (rt *Runtime) newConfigShowCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show",
 		Short: "Show effective configuration with secrets redacted",
+		Long: `Show the configuration that commands will actually use, including the
+resolved root, env file, project name and shared network. Secrets are shown
+as "(set)" or "***redacted***".`,
+		Example: "  soit config show\n  soit config show -o json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -92,6 +103,11 @@ func (rt *Runtime) newConfigValidateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "validate",
 		Short: "Validate the configuration and required paths",
+		Long: `Validate required settings and paths without touching Docker.
+
+Missing optional paths are reported as warnings (they are created on first
+use); missing required settings exit 1.`,
+		Example: "  soit config validate\n  soit config validate -o json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := rt.app()
 			if err != nil {

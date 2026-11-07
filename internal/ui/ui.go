@@ -152,6 +152,12 @@ func (u *UI) Warn(format string, args ...any) {
 	u.writeErr("warn", u.paint(cYellow, "! ")+fmt.Sprintf(format, args...))
 }
 
+// Hint prints an actionable suggestion. Hints go to stderr and are suppressed
+// by --quiet, so scripts can keep using stdout for results.
+func (u *UI) Hint(format string, args ...any) {
+	u.writeErr("hint", u.paint(cCyan, "→ ")+fmt.Sprintf(format, args...))
+}
+
 func (u *UI) Error(format string, args ...any) {
 	u.writeErr("error", u.paint(cRed, "✗ ")+fmt.Sprintf(format, args...))
 }

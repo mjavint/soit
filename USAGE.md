@@ -10,6 +10,9 @@ antes de recargar).
 > añade el *contexto* que `--help` no muestra: cuándo usar cada argumento,
 > defaults, valores permitidos y ejemplos de flujo completo.
 > El orden aquí sigue el árbol de comandos (`soit --help`).
+>
+> **Wiki operativa:** [`docs/wiki/Home.md`](docs/wiki/Home.md)
+> (flujos, runbook, troubleshooting y arquitectura).
 
 ---
 
@@ -374,6 +377,7 @@ reinicializa.
 | `--timer-every int` | `15` | — | Minutos de chequeo del timer (solo si no se usa `--no-timer`). | `--timer-every 30` |
 | `--admin-passwd string` | `""` → `$SOIT_ODOO_ADMIN_PASSWD` o generado | — | `admin_passwd` de `odoo.conf`. Si se genera, queda en `.soit/secrets/<stack>.admin_passwd` (0600). | `--admin-passwd 'Secreta123!'` |
 | `--workers int` | `4` | — | Workers Odoo en `odoo.conf`. Subir si el host tiene CPU/RAM. | `--workers 8` |
+| `--wait-timeout duration` | `3m` | — | Cuánto esperar a que el stack quede healthy tras `docker compose up --wait`. Subir en hosts lentos. | `--wait-timeout 5m` |
 
 **Ejemplos (con contexto):**
 
@@ -399,6 +403,19 @@ soit instance create demo.example.com --odoo-version 17.0 --skip-init --skip-dns
 
 > Si falta `--odoo-version`, el comando falla con:
 > `--odoo-version is required (e.g. --odoo-version 17.0); …`.
+
+**Diagnóstico de `--init=base`:** soit ejecuta la inicialización con
+`--logfile=/dev/stderr` para que la excepción real de Odoo se vea en la
+terminal y quede en el resumen del error. Si aparece
+`Warn: Can't find .pfb for face 'Courier'`, es un aviso de ReportLab
+(fuentes PDF), no la causa: soit lo ignora al elegir el error y añade
+sugerencias como `soit stack logs <stack>`, el reintento manual con
+`--logfile=/dev/stderr` o el flujo `--skip-init` + `soit db restore`.
+
+Los `odoo.conf` nuevos usan `logfile = /dev/stdout` para que
+`soit stack logs` muestre los logs de Odoo. Los stacks gestionados antiguos
+migran ese valor automáticamente la próxima vez que se ejecuta
+`soit instance create`.
 
 ### 7.2 `soit instance status [stack]` / `soit instance list`
 
@@ -811,7 +828,7 @@ soit stack compose <infra|stack> <docker compose args>
 soit instance create <domain> --odoo-version 17.0 \
   --email <e> --stack <n> --db <bd> --skip-dns --allow-dns-mismatch \
   --skip-tls --skip-challenge --skip-init --no-timer --timer-every 15 \
-  --admin-passwd <pw> --workers 4
+  --admin-passwd <pw> --workers 4 --wait-timeout 3m
 
 # Cert
 soit cert status --check

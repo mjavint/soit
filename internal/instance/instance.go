@@ -47,7 +47,7 @@ type Deps struct {
 }
 
 type CreateOptions struct {
-	Domain           string
+	Domain string
 	// OdooVersion is the Docker image tag (e.g. "17.0") for this instance.
 	// It is a per-instance argument (--odoo-version), never read from the
 	// infra .env, so different stacks can run different Odoo releases.
@@ -64,8 +64,18 @@ type CreateOptions struct {
 	TimerEvery       int
 	AdminPasswd      string
 	Workers          int
+	WaitTimeout      time.Duration
 	Force            bool
 }
+
+const (
+	// odooLogfile keeps Odoo logs on stdout so `docker compose logs` and
+	// `soit stack logs` show them. The old template wrote to a file inside
+	// the container, which was lost when the container was recreated.
+	odooLogfile = "/dev/stdout"
+	// legacyOdooLogfile is migrated automatically for managed stacks.
+	legacyOdooLogfile = "/var/log/odoo/odoo.log"
+)
 
 type Result struct {
 	Domain        string `json:"domain"`
@@ -116,6 +126,10 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 	if workers <= 0 {
 		workers = 4
 	}
+	waitTimeout := opts.WaitTimeout
+	if waitTimeout <= 0 {
+		waitTimeout = 180 * time.Second
+	}
 
 	scheme := "https"
 	if opts.SkipTLS {
@@ -127,20 +141,26 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 	}
 
 	// 1. DNS (fail fast, skippable for staging environments).
+	d.UI.Step("DNS")
 	if !opts.SkipDNS {
 		if err := verifyDNS(ctx, d, opts.Domain, opts.AllowDNSMismatch); err != nil {
-			return res, err
+			return res, ui.WithHints(err,
+				fmt.Sprintf("check the A record: dig +short %s", opts.Domain),
+				"for a private or staging instance use --skip-dns",
+			)
 		}
 	} else {
 		d.UI.Warn("DNS verification skipped")
 	}
 
 	// 2. Infra must be running.
+	d.UI.Step("infrastructure")
 	if err := d.ensureInfra(ctx); err != nil {
 		return res, err
 	}
 
 	// 3. Stack scaffolding. Existing files are never overwritten silently.
+	d.UI.Step("stack %s", stackName)
 	stack, created, err := ensureStack(ctx, d, stackName, dbName, opts, workers)
 	if err != nil {
 		return res, err
@@ -148,20 +168,27 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 	res.CreatedStack = created
 
 	// 4. Database.
+	d.UI.Step("database %s", dbName)
 	exists, err := d.DB.Exists(ctx, dbName)
 	if err != nil {
 		if d.DryRun {
 			d.UI.Warn("cannot inspect database %s in dry-run: %v", dbName, err)
 			exists = false
 		} else {
-			return res, fmt.Errorf("check database %s: %w", dbName, err)
+			return res, ui.WithHints(fmt.Errorf("check database %s: %w", dbName, err),
+				"check PostgreSQL: soit stack ps",
+				fmt.Sprintf("verify POSTGRES_USER/POSTGRES_PASSWORD in %s: soit config show", d.Cfg.EnvFile),
+			)
 		}
 	}
 	tables := 0
 	if exists {
 		tables, err = d.DB.TableCount(ctx, dbName)
 		if err != nil {
-			return res, err
+			return res, ui.WithHints(fmt.Errorf("inspect database %s: %w", dbName, err),
+				"check PostgreSQL: soit stack ps",
+				"inspect the db container: soit stack logs infra --follow=false --tail 100",
+			)
 		}
 		d.UI.Info("database %s already exists (%d tables)", dbName, tables)
 	} else {
@@ -169,7 +196,10 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 			d.UI.Plan("+", "create database %s", dbName)
 		} else {
 			if err := d.DB.Create(ctx, dbName); err != nil {
-				return res, fmt.Errorf("create database %s: %w", dbName, err)
+				return res, ui.WithHints(fmt.Errorf("create database %s: %w", dbName, err),
+					"check PostgreSQL: soit stack ps",
+					fmt.Sprintf("verify POSTGRES_USER/POSTGRES_PASSWORD in %s: soit config show", d.Cfg.EnvFile),
+				)
 			}
 			d.UI.Success("database %s created", dbName)
 			res.CreatedDB = true
@@ -178,9 +208,10 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 
 	// 5. TLS and nginx (skippable).
 	if !opts.SkipTLS {
+		d.UI.Step("TLS")
 		effectiveCert, issued, reloaded, err := ensureTLS(ctx, d, opts, stackName, certName)
 		if err != nil {
-			return res, err
+			return res, tlsHints(err, d.Cfg.EnvFile)
 		}
 		res.CertName = effectiveCert
 		res.IssuedCert = issued
@@ -189,27 +220,38 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 
 	// 6. Initialize Odoo only on an empty database.
 	if !opts.SkipInit && tables == 0 {
+		d.UI.Step("Odoo initialization")
 		if d.DryRun {
 			d.UI.Plan("+", "initialize Odoo database %s (--init=base)", dbName)
 		} else {
 			d.UI.Info("initializing Odoo database %s (this can take a few minutes)", dbName)
-			err := d.StackCompose(stack).Run(ctx, "odoo", true, "", nil,
-				"odoo", "-d", dbName, "--init=base", "--stop-after-init", "--no-http")
-			if err != nil {
-				return res, fmt.Errorf("initialize database %s: %w", dbName, err)
+			initRes, initErr := d.StackCompose(stack).RunCapture(ctx, "odoo", true, "", nil,
+				"odoo", "-d", dbName, "--init=base", "--stop-after-init", "--no-http", "--logfile=/dev/stderr")
+			if initErr != nil {
+				return res, initFailure(d, stack, dbName, initRes, initErr)
 			}
 			res.InitializedDB = true
+			if mentionsFontWarning(initRes) {
+				d.UI.Hint("the \"Can't find .pfb for face\" warning is harmless (ReportLab font); initialization completed")
+			}
 		}
 	} else if tables > 0 {
 		d.UI.Info("Odoo initialization skipped: database already contains %d tables", tables)
+	} else if opts.SkipInit {
+		d.UI.Info("Odoo initialization skipped (--skip-init)")
+		d.UI.Hint("restore a dump with: soit db restore <backup.zip> --db %s --stack %s", dbName, stackName)
 	}
 
 	// 7. Bring the stack up and wait for health.
+	d.UI.Step("start stack %s", stackName)
 	if d.DryRun {
 		d.UI.Plan("+", "start stack %s", stackName)
 	} else {
-		if err := d.StackCompose(stack).Up(ctx, compose.UpOptions{Wait: true, WaitTimeout: 180 * time.Second}); err != nil {
-			return res, fmt.Errorf("start stack %s: %w", stackName, err)
+		if err := d.StackCompose(stack).Up(ctx, compose.UpOptions{Wait: true, WaitTimeout: waitTimeout}); err != nil {
+			return res, ui.WithHints(fmt.Errorf("start stack %s: %w", stackName, err),
+				fmt.Sprintf("inspect logs: soit stack logs %s --follow=false --tail 200", stackName),
+				fmt.Sprintf("validate the compose file: soit stack compose %s config", stackName),
+			)
 		}
 	}
 
@@ -227,6 +269,74 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 	}
 
 	return res, nil
+}
+
+// initFailure turns a failed `odoo --init=base` into an error with the most
+// likely causes and the exact commands needed to investigate them.
+func initFailure(d Deps, stack infra.Stack, dbName string, res runner.Result, cause error) error {
+	output := res.Stderr + "\n" + res.Stdout
+	hints := initHints(output, stack.Name, dbName, d.Cfg.EnvFile)
+	return ui.WithHints(fmt.Errorf("initialize database %s: %w", dbName, cause), hints...)
+}
+
+func initHints(output, stackName, dbName, envFile string) []string {
+	lower := strings.ToLower(output)
+	var hints []string
+	if mentionsFontWarningText(lower) {
+		hints = append(hints,
+			"the \"Can't find .pfb for face 'Courier'\" line is a harmless ReportLab font warning, not the cause of the failure; check the Odoo output or retry with the command below",
+		)
+	}
+	if strings.Contains(lower, legacyOdooLogfile) {
+		hints = append(hints,
+			"this stack still uses the legacy Odoo logfile path; re-run 'soit instance create' to migrate odoo.conf to logfile = /dev/stdout",
+		)
+	}
+	dbFailure := containsAny(lower,
+		"password authentication failed", "connection refused", "could not connect",
+		"connection to server", "fatal:",
+	) || (strings.Contains(lower, "does not exist") && containsAny(lower, "database", "role"))
+	if dbFailure {
+		hints = append(hints,
+			"verify PostgreSQL is healthy: soit stack ps",
+			fmt.Sprintf("verify POSTGRES_USER/POSTGRES_PASSWORD in %s: soit config show", envFile),
+		)
+	}
+	hints = append(hints,
+		fmt.Sprintf("if the stack is already running, inspect logs: soit stack logs %s --follow=false --tail 200", stackName),
+		fmt.Sprintf("retry initialization with visible logs: soit stack compose %s run --rm -T odoo odoo -d %s --init=base --stop-after-init --no-http --logfile=/dev/stderr", stackName, dbName),
+		fmt.Sprintf("if you are restoring a backup, re-run create with --skip-init and then: soit db restore <backup.zip> --db %s --stack %s", dbName, stackName),
+	)
+	return hints
+}
+
+func mentionsFontWarning(res runner.Result) bool {
+	return mentionsFontWarningText(strings.ToLower(res.Stderr + "\n" + res.Stdout))
+}
+
+func mentionsFontWarningText(s string) bool {
+	return strings.Contains(strings.ToLower(s), "can't find .pfb for face")
+}
+
+func tlsHints(err error, envFile string) error {
+	hints := []string{
+		"check DNS and port 80: soit doctor",
+		"inspect nginx/certbot: soit stack logs infra --follow=false --tail 200",
+		"for a private instance without TLS use --skip-tls",
+	}
+	if strings.Contains(strings.ToLower(err.Error()), "acme email") {
+		hints = append(hints, fmt.Sprintf("set ACME_EMAIL in %s or pass --email", envFile))
+	}
+	return ui.WithHints(err, hints...)
+}
+
+func containsAny(s string, needles ...string) bool {
+	for _, needle := range needles {
+		if strings.Contains(s, needle) {
+			return true
+		}
+	}
+	return false
 }
 
 func verifyDNS(ctx context.Context, d Deps, domain string, allowMismatch bool) error {
@@ -247,6 +357,7 @@ func verifyDNS(ctx context.Context, d Deps, domain string, allowMismatch bool) e
 	if err != nil {
 		if allowMismatch {
 			d.UI.Warn("%v", err)
+			d.UI.Hint("continuing because --allow-dns-mismatch is set; certificate issuance may still fail")
 			return nil
 		}
 		return err
@@ -336,21 +447,40 @@ func ensureStack(ctx context.Context, d Deps, stackName, dbName string, opts Cre
 			d.UI.Success("stack %s created", stackName)
 		}
 	} else {
-		// Targeted update: only converge db_name, preserve user settings.
+		// Targeted update: only converge db_name and the legacy logfile,
+		// preserving user settings and comments.
 		current, err := os.ReadFile(stack.ConfFile)
 		if err != nil {
 			return stack, false, err
 		}
+		var updates [][2]string
+		migratedLogfile := false
 		if db, _ := odoo.GetKey(current, "options", "db_name"); db != dbName {
-			updated, changed := odoo.SetKey(current, "options", "db_name", dbName)
+			updates = append(updates, [2]string{"db_name", dbName})
+		}
+		if strings.Contains(string(current), "# managed-by: soit") {
+			if logfile, ok := odoo.GetKey(current, "options", "logfile"); ok && logfile == legacyOdooLogfile {
+				updates = append(updates, [2]string{"logfile", odooLogfile})
+				migratedLogfile = true
+			}
+		}
+		if len(updates) > 0 {
+			updated, changed := odoo.SetKeys(current, "options", updates)
 			if changed {
 				if _, err := d.Writer.Ensure(stack.ConfFile, updated, fileutil.Options{AllowUnmanaged: true, Force: true, Mode: 0o644}); err != nil {
 					return stack, false, err
 				}
+				keys := make([]string, 0, len(updates))
+				for _, pair := range updates {
+					keys = append(keys, pair[0])
+				}
 				if d.DryRun {
-					d.UI.Plan("~", "update db_name in %s to %s", stack.ConfFile, dbName)
+					d.UI.Plan("~", "converge %s in %s", strings.Join(keys, ", "), stack.ConfFile)
 				} else {
-					d.UI.Info("odoo.conf db_name updated to %s", dbName)
+					d.UI.Info("odoo.conf converged: %s", strings.Join(keys, ", "))
+					if migratedLogfile {
+						d.UI.Hint("Odoo logs are now visible with: soit stack logs %s --follow=false", stackName)
+					}
 				}
 			}
 		}
@@ -530,6 +660,7 @@ func waitForHealth(ctx context.Context, d Deps, stackName string, timeout time.D
 		}
 	}
 	d.UI.Warn("Odoo did not report healthy within %s: %s", timeout, last)
+	d.UI.Hint("inspect logs: soit stack logs %s --follow=false --tail 200", stackName)
 	return "unknown"
 }
 
@@ -558,7 +689,10 @@ func (d Deps) ensureInfra(ctx context.Context) error {
 	}
 	services, err := d.Infra.RunningServices(ctx)
 	if err != nil {
-		return err
+		return ui.WithHints(fmt.Errorf("inspect infrastructure services: %w", err),
+			"check Docker and the infra project: soit doctor",
+			"start the infrastructure: soit stack up",
+		)
 	}
 	have := map[string]bool{}
 	for _, s := range services {
@@ -566,7 +700,11 @@ func (d Deps) ensureInfra(ctx context.Context) error {
 	}
 	for _, required := range []string{"db", "nginx"} {
 		if !have[required] {
-			return fmt.Errorf("infra service %q is not running: run 'soit stack up' first", required)
+			return ui.WithHints(
+				fmt.Errorf("infra service %q is not running: run 'soit stack up' first", required),
+				"start the infrastructure: soit stack up",
+				"inspect services: soit stack ps",
+			)
 		}
 	}
 	return nil
