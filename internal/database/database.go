@@ -183,6 +183,33 @@ func (c *Client) Restore(ctx context.Context, name string, dump io.Reader, custo
 	return code, fmt.Errorf("restore process exited with code %d: %w", code, err)
 }
 
+// Dump streams pg_dump for name to w. format is "odoo" (plain SQL) or
+// "custom" (pg_dump -Fc). Credentials are never passed as argv.
+func (c *Client) Dump(ctx context.Context, name, format string, w io.Writer) error {
+	if err := naming.DBName(name); err != nil {
+		return err
+	}
+	var argv []string
+	switch format {
+	case "odoo":
+		argv = []string{"pg_dump", "-U", c.User, "-d", name, "-Fp", "--no-owner", "--no-acl", "--encoding=UTF8"}
+	case "custom":
+		argv = []string{"pg_dump", "-U", c.User, "-d", name, "-Fc", "--no-owner", "--no-acl", "--encoding=UTF8"}
+	default:
+		return fmt.Errorf("invalid dump format %q (odoo|custom)", format)
+	}
+	stderr := io.Discard
+	if c.UI != nil {
+		stderr = c.UI.Err()
+	}
+	return c.Compose.Exec(ctx, compose.ExecOptions{
+		Service: Service,
+		TTY:     false,
+		Stdout:  w,
+		Stderr:  stderr,
+	}, argv)
+}
+
 // Health checks that the db service is running.
 func (c *Client) Health(ctx context.Context) error {
 	services, err := c.Compose.RunningServices(ctx)
@@ -194,5 +221,5 @@ func (c *Client) Health(ctx context.Context) error {
 			return nil
 		}
 	}
-	return errors.New("the db service is not running: run 'soit stack up' first")
+	return errors.New("the db service is not running: run 'soit infra up' first")
 }

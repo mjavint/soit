@@ -11,7 +11,8 @@ solo escribe o recarga nginx cuando hace falta.
 
 ```text
 soit doctor
-soit stack up
+soit infra init ./odoo-infra
+soit infra up
 soit instance create odoo18.example.com --odoo-version 18.0
 soit instance status odoo18
 ```
@@ -27,9 +28,11 @@ soit instance status odoo18
 | [Instalación y primeros pasos](Instalacion-y-Primeros-Pasos) | Instalar el binario, entender la raíz de infra y crear la primera instancia. |
 | [Configuración](Configuracion) | `.env`, variables de ambiente, flags globales, secretos, `--dry-run` y códigos de salida. |
 | [Referencia de comandos](Referencia-de-Comandos) | Árbol completo de comandos, flags principales y alias. |
+| [Infraestructura](Infraestructura) | `infra init`, ciclo de vida de infra y red compartida. |
 | [Instancias Odoo](Instancias-Odoo) | `instance create`, `status`, `list`, inicialización y diagnóstico de `--init=base`. |
 | [Stacks y servicios](Stacks-y-Servicios) | Ciclo de vida de stacks, logs, `exec`, `compose` y sitios nginx genéricos. |
-| [Bases de datos y restore](Bases-de-Datos-y-Restore) | `db list/create/drop` y restauración de backups Odoo. |
+| [Bases de datos y restore](Bases-de-Datos-y-Restore) | `db list/create/drop/backup` y restauración de backups Odoo. |
+| [Backups](Backups) | ZIP de BD + filestore, infra, stacks y backups completos de configuración. |
 | [TLS y certificados](TLS-y-Certificados) | Certbot, renovación, timer del host y recarga de nginx. |
 | [Operación y runbook](Operacion-y-Runbook) | Rutinas diarias, despliegues, backups, incidentes y automatización. |
 | [Troubleshooting](Troubleshooting) | Errores frecuentes, incluido el aviso `Can't find .pfb...` y `exited with code 255`. |
@@ -47,7 +50,7 @@ soit doctor
 soit config validate
 
 # 2. Arrancar infraestructura (db, nginx, certbot)
-soit stack up
+soit infra up
 
 # 3. Crear/converger una instancia
 soit instance create odoo18.example.com --odoo-version 18.0

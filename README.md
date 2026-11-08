@@ -77,18 +77,29 @@ soit config validate
 | Command | Purpose |
 | --- | --- |
 | `soit doctor [--strict]` | Read-only diagnostics: docker, compose, network, infra, certificates, timers, secrets and unpinned images |
+| `soit infra init [dir]` | Create a new infra tree (dirs, compose, `.env`) without Docker |
+| `soit infra up` | Start db, nginx and certbot only |
+| `soit infra down` / `stop` / `start` / `restart` | Infra lifecycle (down/stop refuse while stacks run unless `--force`) |
+| `soit infra ps` / `infra health` | Infra status and health |
+| `soit infra logs [-f] [--tail N]` | Infra logs |
+| `soit infra pull\|update\|build` | Infra image maintenance |
+| `soit infra validate` | Validate `docker-compose.infra.yml` without starting anything |
+| `soit infra backup [--no-secrets]` | Back up infra files (ZIP) |
+| `soit infra compose <args...>` | Escape hatch to `docker compose` for infra |
 | `soit stack list` | List stacks and their databases |
-| `soit stack up [stack] [--only X] [--wait=false]` | Start infra first, then every stack (or one stack) |
-| `soit stack down [stack] [--volumes --yes]` | Remove stacks in reverse order, then infra (or one stack) |
-| `soit stack validate [stack]` | Validate compose files without starting anything |
+| `soit stack up [stack...] [--with-infra]` | Start stacks only; requires infra unless `--with-infra` |
+| `soit stack down [stack...]` | Remove stacks in reverse order (no infra) |
+| `soit stack validate [stack...]` | Validate stack compose files without starting anything |
 | `soit stack remove <stack> [--volumes] [--files]` | Down one stack; optionally remove volumes/files |
 | `soit stack order [stack...] [--first X] [--reset]` | Show/set default startup order (`stacks/.order`) |
-| `soit stack start\|stop\|restart [stack]` | Idempotent lifecycle operations |
-| `soit stack ps` / `soit stack health [--wait] [--check]` | Status and consolidated health (exit 3 when unhealthy with `--check`) |
-| `soit stack logs [stack\|infra] [-f] [--tail N]` | Follow logs (concurrent when no target) |
-| `soit stack pull\|update\|build` | Image maintenance; `update` recreates only projects whose image IDs changed |
-| `soit stack exec <stack> <service> -- <cmd...>` | Run a command inside a service |
-| `soit stack compose <infra\|stack> <args...>` | Escape hatch to `docker compose` |
+| `soit stack backup [stack...] [--include-data]` | Back up stack files (ZIP) |
+| `soit stack start\|stop\|restart [stack...]` | Stack lifecycle (start/restart require infra unless `--with-infra`) |
+| `soit stack ps` / `soit stack health [--wait] [--check]` | Stack status and health (exit 3 when unhealthy with `--check`) |
+| `soit stack logs [stack] [-f] [--tail N]` | Stack logs (concurrent when no target) |
+| `soit stack pull\|update\|build` | Stack image maintenance; `update` recreates only stacks whose image IDs changed |
+| `soit stack exec <stack> <service> -- <cmd...>` | Run a command inside a stack service |
+| `soit stack compose <stack> <args...>` | Escape hatch to `docker compose` for one stack |
+| `soit backup [--no-secrets]` | Back up infra + every stack (config only, ZIP) |
 | `soit instance create <domain> --odoo-version <ver>` | Converge stack + database + TLS + nginx + health (version is a required per-instance argument) |
 | `soit instance status [stack]` / `list` | DNS, database, Odoo version, certificate and health summary |
 | `soit cert list\|status [--check]` | Certificate inventory |
@@ -100,12 +111,13 @@ soit config validate
 | `soit service expose <domain> --backend host:port [--websocket host:port] [--auth-basic]` | Generic TLS reverse proxy |
 | `soit service disable\|enable\|remove <domain>` | Site lifecycle |
 | `soit db list\|create\|drop` | Database management |
+| `soit db backup <db> --stack <name> [--format odoo\|custom]` | Database + filestore backup as an Odoo ZIP |
 | `soit db restore <backup.zip> --db <name> --stack <name>` | Streamed restore + filestore sync |
 | `soit version` | Build information |
 
-Hidden aliases keep old habits working: `up`, `down`, `start`, `stop`,
-`restart`, `ps`, `status`, `health`, `logs`, `pull`, `update`, `build`, `list`,
-`ls`, `exec`, `certs`.
+Hidden aliases keep the legacy aggregated behavior (infra + stacks):
+`up`, `down`, `start`, `stop`, `restart`, `ps`, `status`, `health`, `logs`,
+`pull`, `update`, `build`, `list`, `ls`, `exec`, `certs`.
 
 ## Idempotency contract
 
@@ -156,7 +168,7 @@ infra can host e.g. a 17.0 stack and an 18.0 stack side by side.
 Steps, all skipped when already satisfied:
 
 1. Validate domain and verify DNS points at this server (unless `--skip-dns`).
-2. Require `db` and `nginx` to be running (`soit stack up`).
+2. Require `db` and `nginx` to be running (`soit infra up` or `soit up`).
 3. Create `stacks/<subdomain>/` with compose, `odoo.conf`, `addons/`, `data/`.
    `data/filestore`, `data/sessions` and `data/addons` are created too; when
    running as root, `data/` is chowned to the Odoo image UID/GID so Odoo can
@@ -184,9 +196,10 @@ prints actionable hints: inspect `soit stack logs <stack>`, retry manually with
 `/var/lib/odoo/filestore`, or create with `--skip-init` and restore a dump with
 `soit db restore`.
 
-## Restore
+## Backup and restore
 
 ```bash
+soit db backup ydr_prod --stack ydrsoluciones
 soit db restore dbs/backup.zip --db ydr_prod --stack ydrsoluciones
 soit db restore dbs/backup.zip --db ydr_prod --on-exists=replace --yes
 soit db restore dbs/backup.zip --db test --filestore=skip --no-chown
@@ -270,7 +283,8 @@ internal/nginx      test/reload/rollback and site lifecycle
 internal/certs      certificate parsing, certbot, timer
 internal/instance   full instance orchestration
 internal/service    generic TLS exposure
-internal/database   psql/pg_restore helpers
+internal/database   psql/pg_restore/pg_dump helpers
+internal/backup     ZIP backups (database + filestore, infra, stacks)
 internal/restore    ZIP extraction and restore flow
 internal/filestore  rsync-like copy and ownership
 internal/fileutil   atomic writes, markers, backups

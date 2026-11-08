@@ -104,6 +104,61 @@ func TestRenderCronQuotesPaths(t *testing.T) {
 	}
 }
 
+func TestRenderInfraCompose(t *testing.T) {
+	out, err := Render("infra-compose.yml", InfraComposeData{
+		ProjectName: "acme",
+		PgVersion:   "16",
+		WithPgadmin: true,
+	})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	text := string(out)
+	for _, want := range []string{
+		"# managed-by: soit",
+		"name: acme",
+		"image: postgres:${PG_VERSION:-16}-alpine",
+		"name: acme_shared",
+		"pgadmin:",
+		"127.0.0.1:5050:80",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	out, err = Render("infra-compose.yml", InfraComposeData{ProjectName: "acme", PgVersion: "16"})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if strings.Contains(string(out), "pgadmin:") {
+		t.Error("pgAdmin should be omitted when WithPgadmin is false")
+	}
+}
+
+func TestRenderEnv(t *testing.T) {
+	out, err := Render("env", EnvData{
+		ProjectName:      "acme",
+		PostgresUser:     "odoo",
+		PostgresPassword: "strong-secret",
+		PgVersion:        "16",
+		ACMEEmail:        "ops@example.com",
+	})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	text := string(out)
+	for _, want := range []string{
+		"PROJECT_NAME='acme'",
+		"POSTGRES_PASSWORD='strong-secret'",
+		"PG_VERSION='16'",
+		"ACME_EMAIL='ops@example.com'",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+}
+
 func TestRenderUnknownTemplate(t *testing.T) {
 	if _, err := Render("does-not-exist", nil); err == nil {
 		t.Fatal("expected an error")

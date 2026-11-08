@@ -68,7 +68,7 @@ func TestInitHintsSuggestPostgresChecks(t *testing.T) {
 		"odoo18c", "odoo18c", "/srv/odoo-infra/.env", "/srv/odoo-infra/stacks/odoo18c/data",
 	)
 	joined := strings.Join(hints, "\n")
-	for _, want := range []string{"soit stack ps", "soit config show", "/srv/odoo-infra/.env"} {
+	for _, want := range []string{"soit infra ps", "soit config show", "/srv/odoo-infra/.env"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("hints %q must contain %q", joined, want)
 		}

@@ -38,30 +38,62 @@ soit config show
 soit --env-file .env.staging config show
 ```
 
+## Infraestructura
+
+Alias del grupo: `infrastructure`.
+
+| Comando | Qué hace |
+| --- | --- |
+| `soit infra init [dir]` | Crea el árbol mínimo de infra sin Docker. |
+| `soit infra up` | Arranca db, nginx y certbot. |
+| `soit infra down` / `stop` | Baja/detiene infra; se niega con stacks activos salvo `--force`. |
+| `soit infra start` / `restart` | Arranca/reinicia infra. |
+| `soit infra ps` (alias `status`) | Estado y salud de infra. |
+| `soit infra health` | Informe de salud; `--check` devuelve exit 3. |
+| `soit infra logs` | Logs de infra. |
+| `soit infra pull` / `build` / `update` | Actualiza imágenes, construye o recrea solo si cambió. |
+| `soit infra validate` | Valida `docker-compose.infra.yml` sin arrancar nada. |
+| `soit infra backup` | ZIP de archivos de infra. |
+| `soit infra compose <args>` | Pasa argumentos directamente a `docker compose` para infra. |
+
+```bash
+soit infra init ./odoo-infra
+soit infra up
+soit infra ps
+soit infra logs --follow=false --tail 200
+soit infra validate
+soit infra backup --no-secrets
+soit infra compose ps
+```
+
+Detalle: [Infraestructura](Infraestructura).
+
 ## Stacks
 
 Alias del grupo: `stacks`.
 
 | Comando | Qué hace |
 | --- | --- |
-| `soit stack up [stack]` | Levanta infra y todos los stacks, con espera de salud. |
-| `soit stack down [stack]` | Baja stacks en orden inverso y luego infra. |
-| `soit stack start` / `stop` / `restart [stack]` | Arranca, detiene o reinicia contenedores sin eliminarlos. |
-| `soit stack ps` (alias `status`) | Estado y salud de todos los servicios. |
+| `soit stack up [stack...]` | Arranca stacks; requiere infra salvo `--with-infra`. |
+| `soit stack down [stack...]` | Baja stacks en orden inverso (no toca infra). |
+| `soit stack start` / `stop` / `restart [stack...]` | Arranca, detiene o reinicia stacks sin tocar infra. |
+| `soit stack ps` (alias `status`) | Estado y salud de los stacks. |
 | `soit stack list` (alias `ls`) | Stacks detectados, base de datos y compose. |
-| `soit stack health` | Informe de salud; `--check` devuelve exit 3. |
-| `soit stack logs [stack\|infra]` | Logs de infra o de un stack. |
-| `soit stack pull` / `build` / `update` | Actualiza imágenes, construye o recrea solo lo que cambió. |
-| `soit stack validate [stack]` | Valida compose files sin arrancar nada. |
+| `soit stack health` | Informe de salud de stacks; `--check` devuelve exit 3. |
+| `soit stack logs [stack]` | Logs de un stack o de todos los stacks. |
+| `soit stack pull` / `build` / `update [stack...]` | Actualiza imágenes, construye o recrea solo lo que cambió. |
+| `soit stack validate [stack...]` | Valida compose files de stacks sin arrancar nada. |
 | `soit stack remove <stack>` | Elimina un stack (down; volúmenes/archivos opcionales). |
 | `soit stack order [stack...]` | Ver o definir el orden de arranque por defecto (`stacks/.order`). |
+| `soit stack backup [stack...]` | ZIP de archivos de stacks. |
 | `soit stack exec <stack> <svc> -- <cmd>` | Ejecuta un comando dentro de un contenedor. |
-| `soit stack compose <infra\|stack> <args>` | Pasa argumentos directamente a `docker compose`. |
+| `soit stack compose <stack> <args>` | Pasa argumentos directamente a `docker compose` para un stack. |
 
 Flags más usados:
 
 ```bash
 soit stack up odoo18
+soit stack up --with-infra
 soit stack up --only odoo18 --wait-timeout 5m
 soit stack down odoo18
 soit stack down --volumes --yes
@@ -71,7 +103,7 @@ soit stack order --first odoo20
 soit stack health --wait --check
 soit stack logs odoo18 --follow=false --tail 200 --since 1h
 soit stack exec odoo18 odoo --no-tty -- odoo shell -d odoo18
-soit stack compose infra ps
+soit stack compose odoo18 ps
 ```
 
 Detalle: [Stacks y servicios](Stacks-y-Servicios).
@@ -156,12 +188,14 @@ Alias del grupo: `database`, `databases`.
 | `soit db list` (alias `ls`) | Lista bases de datos no-template. |
 | `soit db create <name>` | Crea la BD si no existe. |
 | `soit db drop <name>` | **Destructivo**; requiere `--yes`. |
+| `soit db backup <db>` | Crea un ZIP Odoo (dump + filestore). |
 | `soit db restore <backup.zip>` | Restaura dump + filestore y converge el stack. |
 
 ```bash
 soit db list
 soit db create demo_db
 soit db drop demo_db --terminate --yes
+soit db backup demo_db --stack odoo18
 soit db restore dbs/backup.zip --db ydr_prod --stack ydrsoluciones
 soit db restore dbs/backup.zip --db ydr_prod --on-exists=replace --yes
 ```
@@ -172,6 +206,7 @@ Detalle: [Bases de datos y restore](Bases-de-Datos-y-Restore).
 
 | Comando | Qué hace |
 | --- | --- |
+| `soit backup` | ZIP con infra + todos los stacks (solo configuración). |
 | `soit version` | Versión, commit, fecha, Go y plataforma. |
 | `soit completion <shell>` | Genera autocompletado para bash, zsh, fish o powershell. |
 | `soit help [command]` | Ayuda de Cobra. |
@@ -184,10 +219,10 @@ legacy. Son comandos ocultos en `--help`:
 
 | Alias | Equivalente |
 | --- | --- |
-| `soit up` / `down` / `start` / `stop` / `restart` | `soit stack <mismo>` |
-| `soit ps` / `status` | `soit stack ps` |
-| `soit health` / `logs` / `pull` / `update` / `build` | `soit stack <mismo>` |
-| `soit list` / `ls` / `exec` | `soit stack <mismo>` |
+| `soit up` / `down` / `start` / `stop` / `restart` | agregado infra + stacks |
+| `soit ps` / `status` | agregado infra + stacks |
+| `soit health` / `logs` / `pull` / `update` / `build` | agregado infra + stacks |
+| `soit list` / `ls` / `exec` | `soit stack list` / `soit stack exec` |
 | `soit certs` | `soit cert list` |
 
 ## Flags globales
@@ -212,7 +247,12 @@ Detalle y precedencia: [Configuración](Configuracion).
 ```bash
 # Infra
 soit doctor
-soit stack up
+soit infra up
+soit infra ps
+soit infra health --wait --check
+
+# Stacks
+soit stack up odoo18
 soit stack ps
 soit stack health --wait --check
 
@@ -223,10 +263,15 @@ soit instance status odoo18
 # Logs y shell
 soit stack logs odoo18 --follow=false --tail 200
 soit stack exec odoo18 odoo -- odoo shell -d odoo18
+soit infra logs --follow=false --tail 200
 
 # Datos
 soit db list
+soit db backup odoo18 --stack odoo18
 soit db restore dbs/backup.zip --db odoo18 --stack odoo18
+
+# Backups
+soit backup --no-secrets
 
 # TLS
 soit cert status --check

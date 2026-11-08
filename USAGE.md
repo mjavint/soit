@@ -174,43 +174,118 @@ soit --env-file .env.staging config show
 
 ---
 
-## 6. `soit stack` — infra + todos los stacks
+## 6. Infraestructura y stacks
 
-> `stack` = alias `stacks`. Orden determinista: **infra primero en `up/start`,
-> infra al final en `down/stop`**. Los stacks arrancan según `soit stack order`
-> (`stacks/.order`); si no hay archivo de orden, se usa el orden alfabético.
-> Todo es convergente (re-ejecutar no duplica ni rompe la red compartida).
+> `infra` = `docker-compose.infra.yml` (db, nginx, certbot). `stack` = alias
+> `stacks` (`stacks/<name>/docker-compose.yml`). Los stacks arrancan según
+> `soit stack order` (`stacks/.order`); si no hay archivo de orden, se usa el
+> orden alfabético. Todo es convergente (re-ejecutar no duplica ni rompe la
+> red compartida). Los comandos de raíz `up/down/start/stop/restart/ps/...`
+> son alias ocultos agregados (infra + stacks).
 
-### 6.1 `soit stack up`
+### 6.1 `soit infra init [dir]`
 
-**Sintaxis:** `soit stack up [stack] [flags]`
+**Sintaxis:** `soit infra init [dir] [flags]`
 
-Levanta infra y después cada stack detectado, con espera de salud. Si pasas un
-stack posicional, solo sube ese stack (además de infra).
+Crea la estructura mínima de una infraestructura nueva sin Docker: directorios,
+`docker-compose.infra.yml`, `.env` (0600), `.env.example`, `.gitignore`,
+certbot SSL y `stacks/.order`. No sobrescribe un `.env` existente. Si `--root`
+se pasa y no hay `[dir]`, se usa `--root`.
 
 | Flag | Tipo / default | Contexto | Ejemplo |
 |---|---|---|---|
-| `--only stringArray` (repetible) | `[]` | Limita a stacks concretos; sin esto afectan infra+todos. Útil para subir solo el stack caro de inicializar. | `soit stack up --only odoo17c` / `--only odoo17c --only ydrsoluciones` |
+| `--project-name string` | `odoo-infra` | Prefijo del proyecto Compose. | `soit infra init --project-name acme` |
+| `--postgres-user string` | `odoo` | Usuario PostgreSQL. | `soit infra init --postgres-user odoo` |
+| `--postgres-password string` | generado | Contraseña PostgreSQL. | `soit infra init --postgres-password 'Pass-123!'` |
+| `--pg-version string` | `16` | Versión de PostgreSQL. | `soit infra init --pg-version 16` |
+| `--acme-email string` | `""` | Email para Let's Encrypt. | `soit infra init --acme-email ops@example.com` |
+| `--with-pgadmin` | `false` | Incluye pgAdmin en `127.0.0.1:5050`. | `soit infra init --with-pgadmin` |
+| `--force` | `false` | Sobrescribe archivos no gestionados (con backup). | `soit infra init --force` |
+
+```bash
+soit infra init ./odoo-infra
+soit infra init --project-name acme --acme-email ops@example.com
+soit --dry-run infra init ./odoo-infra
+```
+
+### 6.2 `soit infra up` / `down` / `start` / `stop` / `restart`
+
+**Sintaxis:** `soit infra up|down|start|stop|restart [flags]`
+
+Gestionan **solo** la infraestructura. `infra down` y `infra stop` se niegan
+mientras haya stacks corriendo; primero baja/stop los stacks o usa `--force`.
+
+| Flag | Tipo / default | Contexto | Ejemplo |
+|---|---|---|---|
+| `--wait` (solo `up`) | `true` | Espera a `healthy`. | `soit infra up --wait=false` |
+| `--wait-timeout duration` | `3m` | Timeout de salud. | `soit infra up --wait-timeout 5m` |
+| `-V`, `--volumes` (solo `down`) | `false` | **Destructivo**: borra volúmenes nombrados. Requiere `--yes`. | `soit infra down --volumes --yes` |
+| `--force` | `false` | Permite `down`/`stop` con stacks activos. | `soit infra down --force` |
+
+```bash
+soit infra up
+soit infra ps
+soit infra restart
+soit infra down
+soit infra down --force
+```
+
+### 6.3 `soit infra ps` / `health` / `logs` / `validate` / `pull` / `update` / `build` / `compose` / `backup`
+
+**Sintaxis:** `soit infra ps|health|logs|validate|pull|update|build|compose|backup [flags]`
+
+- `ps`: tabla `project|service|state|health|image` de la infraestructura.
+- `health`: informe consolidado; con `--check` devuelve exit 3 si algo está enfermo.
+- `logs`: logs de db, nginx y certbot.
+- `validate`: `docker compose config --quiet` sin arrancar nada.
+- `pull|update|build`: mantenimiento de imágenes de infra.
+- `compose`: escape hatch a `docker compose` (flag parsing desactivado).
+- `backup`: ZIP de archivos de infra (`.env` y certbot incluidos salvo `--no-secrets`).
+
+```bash
+soit infra ps
+soit infra health --wait --check
+soit infra logs --follow=false --tail 200
+soit infra validate
+soit infra update
+soit infra compose ps
+soit infra backup --no-secrets
+```
+
+### 6.4 `soit stack up`
+
+**Sintaxis:** `soit stack up [stack...] [flags]`
+
+Sube stacks en orden de arranque, con espera de salud. Por defecto **no**
+toca la infraestructura: exige que `db` y `nginx` estén corriendo. Usa
+`--with-infra` para arrancar infra primero (equivale a `soit infra up`)
+o usa el alias agregado `soit up` para infra + todos los stacks.
+
+| Flag | Tipo / default | Contexto | Ejemplo |
+|---|---|---|---|
+| `--only stringArray` (repetible) | `[]` | Limita a stacks concretos. Útil para subir solo el stack caro de inicializar. | `soit stack up --only odoo17c` / `--only odoo17c --only ydrsoluciones` |
 | `--wait` (bool) | `true` | Espera a `healthy`. Poner `=false` para arranque rápido asíncrono. | `soit stack up --wait=false` |
 | `--wait-timeout duration` | `3m` | Cuánto esperar a salud por proyecto. Subir en hosts lentos. | `soit stack up --wait-timeout 5m` |
 | `--continue-on-error` | `false` | Sigue con el resto de stacks aunque uno falle (útil en multi-stack). | `soit stack up --continue-on-error` |
+| `--with-infra` | `false` | Arranca la infraestructura primero. | `soit stack up --with-infra` |
 
 ```bash
-soit stack up                              # infra + todos
-soit stack up odoo17c                      # infra + solo odoo17c
+soit stack up                              # todos los stacks (infra ya arriba)
+soit stack up odoo17c                      # solo odoo17c
+soit stack up --with-infra                 # infra + todos
 soit stack up --only odoo17c --dry-run     # plan de un stack
 ```
 
-### 6.2 `soit stack down`
+### 6.5 `soit stack down`
 
-**Sintaxis:** `soit stack down [stack] [flags]`
+**Sintaxis:** `soit stack down [stack...] [flags]`
 
-Baja stacks en orden inverso y luego infra (para no romper la red). Si pasas
-un stack posicional, solo baja ese stack (y luego infra).
+Baja stacks en orden inverso. La infraestructura no se toca. Para bajar todo
+(infra incluida) usa `soit down` o `soit infra down` (con stacks detenidos).
 
 | Flag | Tipo / default | Contexto | Ejemplo |
 |---|---|---|---|
-| `--only stringArray` | `[]` | Solo esos stacks (el infra sigue bajando después, salvo `--only` que igual incluye infra: si quieres solo stacks sin tocar infra usa `stop`/`compose`). | `soit stack down --only odoo17c` |
+| `--only stringArray` | `[]` | Solo esos stacks (sin tocar infra). | `soit stack down --only odoo17c` |
 | `-V`, `--volumes` | `false` | **Destructivo**: borra volúmenes nombrados. Requiere `--yes` o falla como error de uso. | `soit stack down --volumes --yes` |
 | `--continue-on-error` | `false` | Como en `up`. | `soit stack down --continue-on-error` |
 
@@ -220,17 +295,18 @@ soit stack down odoo17c
 soit stack down --volumes --yes
 ```
 
-### 6.3 `soit stack start` / `stop` / `restart`
+### 6.6 `soit stack start` / `stop` / `restart`
 
-**Sintaxis:** `soit stack start|stop|restart [stack] [flags]`
+**Sintaxis:** `soit stack start|stop|restart [stack...] [flags]`
 
-`start` = arranca contenedores detenidos (infra primero).
-`stop` = detiene stacks (inverso) + infra, **sin** eliminar contenedores.
-`restart` = `stop` + `start`.
+`start` = arranca contenedores detenidos (exige infra o `--with-infra`).
+`stop` = detiene stacks en orden inverso, **sin** eliminar contenedores y sin
+tocar infra. `restart` = `stop` + `start` (exige infra o `--with-infra`).
 
 | Flag | Tipo / default | Contexto | Ejemplo |
 |---|---|---|---|
 | `--only stringArray` | `[]` | Filtra stacks como en `up`. | `soit stack restart --only ydrsoluciones` |
+| `--with-infra` | `false` | Arranca/reinicia infra primero (solo `start`/`restart`). | `soit stack start --with-infra` |
 
 ```bash
 soit stack start
@@ -239,11 +315,11 @@ soit stack stop --dry-run
 soit stack restart --only odoo17c
 ```
 
-### 6.4 `soit stack ps` (alias `status`) / `soit stack list`
+### 6.7 `soit stack ps` (alias `status`) / `soit stack list`
 
 **Sintaxis:** `soit stack ps [flags]` · `soit stack list [flags]`
 
-- `ps`: tabla `project|service|state|health|image` de infra + cada stack.
+- `ps`: tabla `project|service|state|health|image` de cada stack (sin infra; usa `soit infra ps`).
 - `list`: stacks detectados con su `database` (de `odoo.conf::db_name`) y
   `compose file`.
 
@@ -255,12 +331,12 @@ soit stack ps -o json
 soit stack list
 ```
 
-### 6.5 `soit stack health`
+### 6.8 `soit stack health`
 
 **Sintaxis:** `soit stack health [flags]`
 
-Informe consolidado de salud. Con `--check` devuelve exit 3 si algo está
-enfermo (para CI/cron).
+Informe consolidado de salud de los stacks. Con `--check` devuelve exit 3 si
+algo está enfermo (para CI/cron). Usa `soit infra health` para la infraestructura.
 
 | Flag | Tipo / default | Contexto | Ejemplo |
 |---|---|---|---|
@@ -273,39 +349,39 @@ soit stack health --wait --check
 soit stack health -o json
 ```
 
-### 6.6 `soit stack logs [stack|infra]`
+### 6.9 `soit stack logs [stack]`
 
-**Sintaxis:** `soit stack logs [stack|infra] [flags]`
+**Sintaxis:** `soit stack logs [stack] [flags]`
 
-- Sin argumento: logs de infra + todos los stacks. Sin `-f`, secuenciales;
+- Sin argumento: logs de todos los stacks. Sin `-f`, secuenciales;
   con `-f` (default), concurrentes con `errgroup`.
-- Con argumento: solo ese proyecto. `infra` = infra; otro = nombre de stack.
+- Con argumento: solo ese stack. Usa `soit infra logs` para la infraestructura.
 
 | Flag | Tipo / default | Contexto | Ejemplo |
 |---|---|---|---|
 | `-f`, `--follow` (bool) | `true` | Seguir en vivo (`false` = volcar y salir). | `soit stack logs ydrsoluciones --follow=false` |
-| `--tail int` | `100` | Líneas finales por servicio. | `soit stack logs infra --tail 50` |
+| `--tail int` | `100` | Líneas finales por servicio. | `soit stack logs odoo17c --tail 50` |
 | `--since string` | `""` | Desde timestamp o duración (`24h`, `2026-11-01`) según `docker compose logs`. | `soit stack logs --since 24h` |
 
 ```bash
 soit stack logs
 soit stack logs ydrsoluciones -f --tail 200
-soit stack logs infra --follow=false --tail 20 --since 1h
+soit stack logs odoo17c --follow=false --tail 20 --since 1h
 ```
 
-### 6.7 `soit stack pull` / `build` / `update`
+### 6.10 `soit stack pull` / `build` / `update`
 
-**Sintaxis:** `soit stack pull [flags]` · `soit stack build [flags]` ·
-`soit stack update [flags]`
+**Sintaxis:** `soit stack pull [stack...] [flags]` · `soit stack build [stack...] [flags]` ·
+`soit stack update [stack...] [flags]`
 
-- `pull`: `docker compose pull` de infra + stacks.
+- `pull`: `docker compose pull` de los stacks seleccionados.
 - `build`: `docker compose build` (solo si el compose tiene `build:`).
-- `update`: `pull` + recrea **solo** proyectos cuya huella de imagen cambió
+- `update`: `pull` + recrea **solo** stacks cuya huella de imagen cambió
   (comparando IDs antes/después). Si nada cambió, no recrea.
 
 | Flag | Tipo / default | Contexto | Ejemplo |
 |---|---|---|---|
-| `--only stringArray` | `[]` | Limita stacks (el infra siempre participa). | `soit stack update --only odoo17c` |
+| `--only stringArray` | `[]` | Limita stacks. | `soit stack update --only odoo17c` |
 | `--force` (solo `update`) | `false` | Recrea aunque la imagen no haya cambiado. | `soit stack update --force` |
 
 ```bash
@@ -315,7 +391,7 @@ soit stack update
 soit stack update --only ydrsoluciones --force --dry-run
 ```
 
-### 6.8 `soit stack exec <stack> <service> -- <command...>`
+### 6.11 `soit stack exec <stack> <service> -- <command...>`
 
 **Sintaxis:** `soit stack exec <stack> <service> -- <command...> [flags]`
 
@@ -338,26 +414,27 @@ soit stack exec odoo17c odoo --no-tty -- odoo --help
 > El `--` separa flags de `soit` del comando interior. Sin `--`, cobra
 > confundiría flags del comando con flags de `soit`.
 
-### 6.9 `soit stack compose <infra|stack> <args...>`
+### 6.12 `soit stack compose <stack> <args...>`
 
-**Sintaxis:** `soit stack compose <infra|stack> <docker compose args...>`
+**Sintaxis:** `soit stack compose <stack> <docker compose args...>`
 (flag parsing desactivado: todo pasa tal cual).
 
-Escape hatch a `docker compose -f <proyecto> <args...>`. No tiene flags
-propios; los flags son los de `docker compose`.
+Escape hatch a `docker compose -f <stack> <args...>`. No tiene flags
+propios; los flags son los de `docker compose`. Usa `soit infra compose`
+para la infraestructura.
 
 ```bash
-soit stack compose infra ps
+soit stack compose odoo17c ps
 soit stack compose odoo17c restart odoo
-soit stack compose infra logs --tail 20 nginx
 ```
 
-### 6.10 `soit stack validate [stack]`
+### 6.13 `soit stack validate [stack...]`
 
-**Sintaxis:** `soit stack validate [stack] [flags]`
+**Sintaxis:** `soit stack validate [stack...] [flags]`
 
-Valida `docker-compose.infra.yml` y el compose del stack seleccionado con
+Valida el compose de cada stack seleccionado con
 `docker compose config --quiet`. Solo lectura: no crea ni arranca contenedores.
+Usa `soit infra validate` para `docker-compose.infra.yml`.
 
 ```bash
 soit stack validate
@@ -366,7 +443,7 @@ soit stack validate --only odoo17c --only ydrsoluciones
 soit stack validate -o json
 ```
 
-### 6.11 `soit stack remove <stack>`
+### 6.14 `soit stack remove <stack>`
 
 **Sintaxis:** `soit stack remove <stack> [flags]`
 
@@ -387,7 +464,7 @@ soit --dry-run stack remove odoo17c --files --yes
 > Para una baja completa de instancia, además: `soit service remove <domain>`
 > y `soit db drop <db> --terminate --yes`.
 
-### 6.12 `soit stack order [stack...]`
+### 6.15 `soit stack order [stack...]`
 
 **Sintaxis:** `soit stack order [stack...] [flags]`
 
@@ -409,6 +486,26 @@ soit stack order -o json                  # para scripts
 | `--first string` | `""` | Mueve un stack al frente sin reescribir el resto. | `soit stack order --first odoo20c` |
 | `--reset` | `false` | Borra `stacks/.order` y vuelve al orden alfabético. | `soit stack order --reset` |
 | `--pretty` | `false` | Imprime un stack por línea (útil en tuberías). | `soit stack order --pretty` |
+
+### 6.16 `soit stack backup [stack...]`
+
+**Sintaxis:** `soit stack backup [stack...] [flags]`
+
+Crea un ZIP con `docker-compose.yml`, `odoo.conf` y `addons/` de cada stack.
+No incluye la base de datos ni el filestore; usa `soit db backup` para eso.
+Con `--include-data` también incluye `data/` completo.
+
+| Flag | Tipo / default | Contexto | Ejemplo |
+|---|---|---|---|
+| `--only stringArray` | `[]` | Limita stacks. | `soit stack backup --only odoo17c` |
+| `--output-dir string` | `<root>/.soit/backups` | Directorio del ZIP. | `soit stack backup --output-dir /backups/soit` |
+| `--include-data` | `false` | Incluye `data/` completo (puede ser grande). | `soit stack backup odoo17c --include-data` |
+
+```bash
+soit stack backup
+soit stack backup odoo17c
+soit stack backup --only odoo17c --only ydrsoluciones
+```
 
 ---
 
@@ -714,7 +811,30 @@ soit db drop demo_db --terminate --yes
 soit db drop demo_db --dry-run
 ```
 
-### 10.3 `soit db restore <backup.zip>`
+### 10.3 `soit db backup <db>`
+
+**Sintaxis:** `soit db backup <db> [flags]`
+
+Crea un ZIP Odoo (dump + filestore) con `pg_dump` dentro del contenedor `db`.
+El dump se transmite por stdout (la contraseña nunca va en `argv`). El ZIP
+incluye `dump.sql` (o `dump.dump` con `--format custom`), `filestore/<db>/`
+y `META-INF/soit.json`. Se escribe en `<root>/dbs/<db>-<timestamp>.zip`
+(0600) con un sidecar `.zip.sha256`.
+
+| Flag | Tipo / default | Contexto | Ejemplo |
+|---|---|---|---|
+| `--stack string` | inferido de `odoo.conf` | Stack dueño del filestore. | `soit db backup ydr_prod --stack ydrsoluciones` |
+| `--output string` | `<root>/dbs/<db>-<timestamp>.zip` | Ruta exacta del ZIP. | `soit db backup demo --output dbs/demo.zip` |
+| `--format odoo\|custom` | `odoo` | `odoo` = plain SQL; `custom` = `pg_dump -Fc`. | `soit db backup demo --format custom` |
+| `--no-filestore` | `false` | Solo base de datos. | `soit db backup demo --no-filestore` |
+
+```bash
+soit db backup ydr_prod --stack ydrsoluciones
+soit db backup demo --no-filestore
+soit db backup demo --format custom --output dbs/demo.zip
+```
+
+### 10.4 `soit db restore <backup.zip>`
 
 **Sintaxis:** `soit db restore <backup.zip> [flags]`
 
@@ -753,7 +873,20 @@ soit db restore dbs/backup.zip --db ydr_prod --stack ydrsoluciones --odoo-versio
 
 ## 11. Miscelánea
 
-### 11.1 `soit version`
+### 11.1 `soit backup`
+
+**Sintaxis:** `soit backup [flags]`
+
+Crea un solo ZIP con la infraestructura y todos los stacks (solo
+configuración). Incluye `.env` y certbot salvo `--no-secrets`.
+
+```bash
+soit backup
+soit backup --no-secrets
+soit backup --output-dir /backups/soit
+```
+
+### 11.2 `soit version`
 
 **Sintaxis:** `soit version [flags]` (sin preparación de infra:
 funciona aunque falte `.env`).
@@ -764,7 +897,7 @@ soit version -o json      # {version, commit, built, go, platform}
 soit --version            # equivalente corto (root)
 ```
 
-### 11.2 `soit completion <shell>`
+### 11.3 `soit completion <shell>`
 
 Comando de cobra para autocompletado. Shells: `bash`, `zsh`, `fish`,
 `powershell`.
@@ -776,11 +909,13 @@ soit completion fish > ~/.config/fish/completions/soit.fish
 soit completion powershell > $PROFILE
 ```
 
-### 11.3 `soit help [command]`
+### 11.4 `soit help [command]`
 
 ```bash
 soit help
 soit help stack up
+soit help infra up
+soit help backup
 ```
 
 ---
@@ -790,18 +925,19 @@ soit help stack up
 ### A. Nueva infra desde cero
 
 ```bash
-# 1. Edita odoo-infra/.env (PROJECT_NAME, POSTGRES_USER, POSTGRES_PASSWORD, PG_VERSION, ACME_EMAIL)
-# 2. Diagnóstico y validación
+# 1. (Opcional) crea el árbol con soit infra init ./odoo-infra
+# 2. Edita odoo-infra/.env (PROJECT_NAME, POSTGRES_USER, POSTGRES_PASSWORD, PG_VERSION, ACME_EMAIL)
+# 3. Diagnóstico y validación
 soit doctor
 soit config validate
 
-# 3. Levanta infra
-soit stack up
+# 4. Levanta infra
+soit infra up
 
-# 4. Crea la primera instancia Odoo 18
+# 5. Crea la primera instancia Odoo 18
 soit instance create odoo18.example.com --odoo-version 18.0
 
-# 5. Verifica
+# 6. Verifica
 soit instance list
 soit stack health --wait --check
 curl -I https://odoo18.example.com
@@ -865,18 +1001,20 @@ soit cert reload-if-changed -q
 | Alias | Equivalente |
 |---|---|
 | `stacks` | `stack` |
+| `infrastructure` | `infra` |
 | `certs` (grupo) | `cert` |
 | `database` | `db` |
-| `ps` (raíz) | `stack ps` |
-| `status` (raíz) | `stack ps` |
-| `up` / `down` / `start` / `stop` / `restart` | `stack <mismo>` |
-| `health` / `logs` / `pull` / `update` / `build` / `list` / `ls` / `exec` | `stack <mismo>` |
+| `ps` (raíz) | `soit ps` agregado (infra + stacks) |
+| `status` (raíz) | `soit ps` agregado |
+| `up` / `down` / `start` / `stop` / `restart` | agregado infra + stacks |
+| `health` / `logs` / `pull` / `update` / `build` | agregado infra + stacks |
+| `list` / `ls` / `exec` | `stack list` / `stack exec` |
 | `certs` (raíz) | `cert list` |
 
 ```bash
-soit up                     # ≡ soit stack up
-soit health --check         # ≡ soit stack health --check
-soit ps                     # ≡ soit stack ps
+soit up                     # infra + stacks (agregado)
+soit health --check         # infra + stacks (agregado)
+soit ps                     # infra + stacks (agregado)
 soit certs                  # ≡ soit cert list
 ```
 
@@ -891,14 +1029,26 @@ soit [cmd] --root <dir> --env-file <file> --public-ip <ip> \
      --log-format text|json -o/--output table|json|plain \
      --timeout 3m --lock-timeout 60s
 
+# Infra
+soit infra init [dir] --project-name <p> --postgres-user <u> --pg-version 16 --acme-email <e> [--with-pgadmin]
+soit infra up|down|start|stop|restart [--wait --wait-timeout 2m] [--volumes --yes] [--force]
+soit infra ps|health --check|logs --follow --tail 100 --since 24h
+soit infra pull|update|build [--force]
+soit infra compose <docker compose args>
+soit infra backup [--no-secrets] --output-dir <dir>
+
 # Stack
-soit stack up|down|start|stop|restart|pull|build|update --only <stack> [--continue-on-error]
+soit stack up|down|start|stop|restart|pull|build|update [stack...] --only <stack> [--with-infra] [--continue-on-error]
 soit stack down -V/--volumes --yes
 soit stack update --force
 soit stack health --wait --wait-timeout 2m --check
-soit stack logs [stack|infra] -f/--follow --tail 100 --since 24h
+soit stack logs [stack] -f/--follow --tail 100 --since 24h
 soit stack exec <stack> <svc> --no-tty -u <user> -w <dir> -e KEY=VAL -- <cmd>
-soit stack compose <infra|stack> <docker compose args>
+soit stack compose <stack> <docker compose args>
+soit stack backup [stack...] --only <stack> --output-dir <dir> [--include-data]
+
+# Backup común
+soit backup [--no-secrets] --output-dir <dir>
 
 # Instancia
 soit instance create <domain> --odoo-version 17.0 \

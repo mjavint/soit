@@ -9,14 +9,19 @@ estado, planea y aplica diferencias.
 ```text
 cmd/soit
   └── internal/cli          comandos Cobra, flags, validación de uso
-        └── internal/app    wiring de configuración, layout y clientes
-              ├── internal/config     .env, precedencia, redacción
-              ├── internal/infra      descubrimiento de raíz, stacks, flock
-              ├── internal/compose    docker compose (up/down/ps/logs/exec)
-              ├── internal/nginx      test/reload/rollback, sitios
-              ├── internal/certs      parsing de certs, certbot, timer
-              ├── internal/database   psql/pg_restore
-              ├── internal/restore    ZIP, dump, filestore
+        ├── infra / infra_init  bootstrap y ciclo de vida de infra
+        ├── stack              ciclo de vida de stacks
+        ├── aggregate          alias agregados de raíz (compatibilidad)
+        └── backup             comandos de backup (raíz, infra y stacks)
+      └── internal/app    wiring de configuración, layout y clientes
+            ├── internal/config     .env, precedencia, redacción
+            ├── internal/infra      descubrimiento de raíz, stacks, flock, layout de init
+            ├── internal/compose    docker compose (up/down/ps/logs/exec)
+            ├── internal/nginx      test/reload/rollback, sitios
+            ├── internal/certs      parsing de certs, certbot, timer
+            ├── internal/database   psql/pg_restore/pg_dump
+            ├── internal/backup     ZIP de BD + filestore e infra/stacks
+            ├── internal/restore    ZIP, dump, filestore
               ├── internal/filestore  copia tipo rsync, ownership
               ├── internal/fileutil   escrituras atómicas, marcadores, backups
               ├── internal/templates  plantillas embebidas
@@ -210,7 +215,7 @@ Las pruebas cubren, entre otras cosas:
 | Marcador `managed-by` | No pisar archivos del usuario. |
 | `--dry-run` global | Mismo contrato para todos los comandos. |
 | Hints en errores | El operador ve el siguiente paso sin buscar documentación. |
-| Logs de Odoo a stdout | `soit stack logs` es el punto único de logs. |
+| Logs de Odoo a stdout | `soit stack logs` es el punto único de logs de stacks; `soit infra logs` para infra. |
 | Init con `--logfile=/dev/stderr` | Capturar la excepción real de Odoo. |
 | Linux/macOS only | Evitar releases Windows sin soporte real. |
 

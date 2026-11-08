@@ -193,6 +193,8 @@ func NewRootCmd(version, commit, date string) *cobra.Command {
 		newVersionCmd(version, commit, date),
 		rt.newDoctorCmd(),
 		rt.newConfigCmd(),
+		rt.newBackupCmd(),
+		rt.newInfraCmd(),
 		rt.newStackCmd(),
 		rt.newInstanceCmd(),
 		rt.newCertCmd(),
@@ -202,6 +204,8 @@ func NewRootCmd(version, commit, date string) *cobra.Command {
 	groups := map[string]string{
 		"doctor":   "start",
 		"config":   "start",
+		"backup":   "start",
+		"infra":    "infra",
 		"stack":    "infra",
 		"instance": "instances",
 		"service":  "instances",
@@ -226,19 +230,20 @@ func NewRootCmd(version, commit, date string) *cobra.Command {
 	}
 
 	// Hidden migration aliases so existing muscle memory keeps working.
+	// They keep the legacy aggregated behavior (infra + stacks).
 	root.AddCommand(
-		asAlias(rt.newStackUpCmd(), "up"),
-		asAlias(rt.newStackDownCmd(), "down"),
-		asAlias(rt.newStackStartCmd(), "start"),
-		asAlias(rt.newStackStopCmd(), "stop"),
-		asAlias(rt.newStackRestartCmd(), "restart"),
-		asAlias(rt.newStackPSCmd(), "ps"),
-		asAlias(rt.newStackPSCmd(), "status"),
-		asAlias(rt.newStackHealthCmd(), "health"),
-		asAlias(rt.newStackLogsCmd(), "logs"),
-		asAlias(rt.newStackPullCmd(), "pull"),
-		asAlias(rt.newStackUpdateCmd(), "update"),
-		asAlias(rt.newStackBuildCmd(), "build"),
+		asAlias(rt.newRootUpCmd(), "up"),
+		asAlias(rt.newRootDownCmd(), "down"),
+		asAlias(rt.newRootStartCmd(), "start"),
+		asAlias(rt.newRootStopCmd(), "stop"),
+		asAlias(rt.newRootRestartCmd(), "restart"),
+		asAlias(rt.newRootPSCmd(), "ps"),
+		asAlias(rt.newRootPSCmd(), "status"),
+		asAlias(rt.newRootHealthCmd(), "health"),
+		asAlias(rt.newRootLogsCmd(), "logs"),
+		asAlias(rt.newRootPullCmd(), "pull"),
+		asAlias(rt.newRootUpdateCmd(), "update"),
+		asAlias(rt.newRootBuildCmd(), "build"),
 		asAlias(rt.newStackListCmd(), "list"),
 		asAlias(rt.newStackListCmd(), "ls"),
 		asAlias(rt.newStackExecCmd(), "exec"),
@@ -269,12 +274,16 @@ inside the repository, or via --root/SOIT_ROOT.
 
 Common flows:
   soit doctor
-  soit stack up
+  soit infra up
+  soit up
   soit instance create odoo18.example.com --odoo-version 18.0
   soit instance status
   soit stack logs odoo18c --follow=false
+  soit infra logs --follow=false
   soit service expose pgadmin.example.com --backend pgadmin:80 --auth-basic
   soit cert renew --simulate
+  soit backup
+  soit db backup odoo18c --stack odoo18c
   soit db restore dbs/backup.zip --db ydr_prod --stack ydrsoluciones
 
 Help:

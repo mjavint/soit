@@ -43,6 +43,24 @@ soit --dry-run db drop demo_db
 `db drop` no borra el filestore, el stack, el vhost nginx ni el certificado.
 Es solo la base de datos.
 
+## Backup (BD + filestore)
+
+```bash
+soit db backup <db> --stack <stack>
+```
+
+Crea un ZIP estilo Odoo con `dump.sql` (o `dump.dump` con `--format custom`),
+`filestore/<db>/` y `META-INF/soit.json`. Por defecto se guarda en
+`<root>/dbs/<db>-<timestamp>.zip` (0600) con sidecar `.zip.sha256`.
+
+```bash
+soit db backup ydr_prod --stack ydrsoluciones
+soit db backup demo --no-filestore
+soit db backup demo --format custom --output dbs/demo.zip
+```
+
+Detalle completo: [Backups](Backups).
+
 ## Restaurar un backup Odoo
 
 ```bash
@@ -195,7 +213,7 @@ Un backup completo debe permitir:
 
 | Síntoma | Qué revisar |
 | --- | --- |
-| `db` no está corriendo | `soit stack up`; `soit stack ps`. |
+| `db` no está corriendo | `soit infra up`; `soit infra ps`. |
 | `password authentication failed` | `soit config show`; revisa `POSTGRES_USER`/`POSTGRES_PASSWORD`. |
 | `database ... already exists` | Usa `--on-exists=skip` o `--on-exists=replace --yes`. |
 | `only N tables` | El dump está incompleto o falló; revisa `.soit/logs/restore-*.log`. |

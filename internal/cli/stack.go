@@ -24,17 +24,22 @@ func (rt *Runtime) newStackCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "stack",
 		Aliases: []string{"stacks"},
-		Short:   "Manage the infrastructure and every Odoo stack",
-		Long: `Manage docker-compose.infra.yml and stacks/*/docker-compose.yml.
+		Short:   "Manage Odoo stacks (does not touch infra)",
+		Long: `Manage only stacks/*/docker-compose.yml. The infrastructure (db, nginx,
+certbot) is managed with 'soit infra'.
 
-Ordering is deterministic: infra starts first and stops last. Stacks start in
-the order defined by 'soit stack order' (stacks/.order), or by name when no
-order file exists. Every command is safe to re-run; docker compose converges
-to the declared state.
+Ordering is deterministic: stacks start in the order defined by
+'soit stack order' (stacks/.order), or by name when no order file exists.
+Every command is safe to re-run; docker compose converges to the declared
+state.
+
+'up', 'start' and 'restart' require the infrastructure to be running unless
+--with-infra is passed. 'down' and 'stop' never touch the infrastructure.
 
 Use 'soit stack ps' to see what is running, 'soit stack logs' to follow logs,
 and 'soit stack exec' to run a command inside a service.`,
 		Example: `  soit stack up
+  soit stack up odoo18c
   soit stack ps
   soit stack logs odoo18c --follow=false --tail 200
   soit stack exec odoo18c odoo -- odoo shell -d odoo18c`,
@@ -55,6 +60,7 @@ and 'soit stack exec' to run a command inside a service.`,
 		rt.newStackValidateCmd(),
 		rt.newStackRemoveCmd(),
 		rt.newStackOrderCmd(),
+		rt.newStackBackupCmd(),
 		rt.newStackExecCmd(),
 		rt.newStackComposeCmd(),
 	)
@@ -104,6 +110,42 @@ func stackArgError(cmd *cobra.Command, args []string) error {
 			ui.Exitf(ui.ExitUsage, "stack %s accepts at most one stack name", cmd.Name()),
 			fmt.Sprintf("example: soit stack %s <stack>", cmd.Name()),
 			fmt.Sprintf("use --only to operate on multiple stacks: soit stack %s --only a --only b", cmd.Name()),
+		)
+	}
+	return nil
+}
+
+// ensureInfraRunning verifies that db and nginx are up before a stack
+// operation that needs the shared infrastructure. In dry-run it is skipped
+// so plans can be printed without Docker.
+func (rt *Runtime) ensureInfraRunning(ctx context.Context) error {
+	if rt.Opts.DryRun {
+		return nil
+	}
+	a, err := rt.app()
+	if err != nil {
+		return err
+	}
+	services, err := a.InfraCompose().RunningServices(ctx)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for _, s := range services {
+		have[s] = true
+	}
+	var missing []string
+	for _, required := range []string{"db", "nginx"} {
+		if !have[required] {
+			missing = append(missing, required)
+		}
+	}
+	if len(missing) > 0 {
+		return ui.WithHints(
+			fmt.Errorf("infra is not running (%s)", strings.Join(missing, ", ")),
+			"start it with: soit infra up",
+			"or: soit stack up --with-infra",
+			"check: soit infra ps",
 		)
 	}
 	return nil
@@ -175,22 +217,23 @@ func (rt *Runtime) newStackUpCmd() *cobra.Command {
 		wait            bool
 		waitTimeout     time.Duration
 		continueOnError bool
+		withInfra       bool
 	)
 	cmd := &cobra.Command{
-		Use:   "up [stack]",
-		Short: "Start infra and every stack (infra first)",
-		Long: `Start docker-compose.infra.yml first, then every stack in startup order
-(see 'soit stack order').
+		Use:   "up [stack...]",
+		Short: "Start stacks (requires infra unless --with-infra)",
+		Long: `Start every stack in startup order (see 'soit stack order').
 
-By default it waits for health checks (--wait). Pass a stack name or use
---only to limit the operation to specific stacks, and --continue-on-error to
-keep going when one project fails.`,
+The infrastructure is not touched by default: 'soit infra up' must already
+have been run (or pass --with-infra to start it first). By default it waits
+for health checks (--wait). Pass stack names or use --only to limit the
+operation, and --continue-on-error to keep going when one stack fails.`,
 		Example: `  soit stack up
   soit stack up odoo18c
   soit stack up --only odoo18c --only odoo17c
+  soit stack up --with-infra
   soit stack up --wait=false
   soit --dry-run stack up`,
-		Args: stackArgError,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -203,12 +246,16 @@ keep going when one project fails.`,
 			ctx := cmd.Context()
 			opts := compose.UpOptions{Wait: wait, WaitTimeout: waitTimeout}
 			var errs []error
-			rt.UI.Step("infra")
-			if err := a.InfraCompose().Up(ctx, opts); err != nil {
-				errs = append(errs, fmt.Errorf("infra: %w", err))
-				if !continueOnError {
-					return errors.Join(errs...)
+			if withInfra {
+				rt.UI.Step("infra")
+				if err := a.InfraCompose().Up(ctx, opts); err != nil {
+					errs = append(errs, fmt.Errorf("infra: %w", err))
+					if !continueOnError {
+						return errors.Join(errs...)
+					}
 				}
+			} else if err := rt.ensureInfraRunning(ctx); err != nil {
+				return err
 			}
 			for _, s := range stacks {
 				rt.UI.Step("stack %s", s.Name)
@@ -227,14 +274,14 @@ keep going when one project fails.`,
 					}
 					_ = rt.UI.PrintJSON(map[string]any{
 						"dry_run": true,
-						"infra":   true,
+						"infra":   withInfra,
 						"stacks":  names,
 					})
 				}
 				return errors.Join(errs...)
 			}
 			if !rt.Opts.Quiet {
-				_ = rt.printStatus(ctx, stacks)
+				_ = rt.printStatus(ctx, stacks, withInfra)
 			}
 			return errors.Join(errs...)
 		},
@@ -244,6 +291,7 @@ keep going when one project fails.`,
 	f.BoolVar(&wait, "wait", true, "wait until services are healthy")
 	f.DurationVar(&waitTimeout, "wait-timeout", 180*time.Second, "health wait timeout")
 	f.BoolVar(&continueOnError, "continue-on-error", false, "keep going when a stack fails")
+	f.BoolVar(&withInfra, "with-infra", false, "start the infrastructure first (same as 'soit infra up')")
 	return markMutating(cmd)
 }
 
@@ -254,12 +302,12 @@ func (rt *Runtime) newStackDownCmd() *cobra.Command {
 		continueOnError bool
 	)
 	cmd := &cobra.Command{
-		Use:   "down [stack]",
-		Short: "Stop and remove stacks (reverse order), then infra",
+		Use:   "down [stack...]",
+		Short: "Stop and remove stacks (reverse order)",
 		Long: `Stop and remove every stack in reverse startup order (see
-'soit stack order'), then the infrastructure.
+'soit stack order'). The infrastructure is not touched.
 
-Pass a stack name or use --only to limit the operation. Containers and
+Pass stack names or use --only to limit the operation. Containers and
 networks are removed; named volumes are preserved unless --volumes is given.
 Because --volumes deletes PostgreSQL data and filestores, it also requires
 --yes.`,
@@ -267,7 +315,6 @@ Because --volumes deletes PostgreSQL data and filestores, it also requires
   soit stack down odoo18c
   soit stack down --only odoo18c
   soit stack down --volumes --yes`,
-		Args: stackArgError,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -296,10 +343,6 @@ Because --volumes deletes PostgreSQL data and filestores, it also requires
 					}
 				}
 			}
-			rt.UI.Step("infra")
-			if err := a.InfraCompose().Down(ctx, volumes); err != nil {
-				errs = append(errs, fmt.Errorf("infra: %w", err))
-			}
 			return errors.Join(errs...)
 		},
 	}
@@ -313,15 +356,14 @@ Because --volumes deletes PostgreSQL data and filestores, it also requires
 func (rt *Runtime) newStackStopCmd() *cobra.Command {
 	var only []string
 	cmd := &cobra.Command{
-		Use:   "stop [stack]",
-		Short: "Stop stacks (reverse order), then infra, without removing containers",
-		Long: `Stop every stack in reverse startup order (see 'soit stack order'), then
-the infrastructure.
+		Use:   "stop [stack...]",
+		Short: "Stop stacks (reverse order) without removing containers",
+		Long: `Stop every stack in reverse startup order (see 'soit stack order').
+The infrastructure is not touched.
 
 Containers are kept, so 'soit stack start' brings them back without
 recreating anything. Use 'soit stack down' to remove them.`,
 		Example: "  soit stack stop\n  soit stack stop odoo18c\n  soit stack stop --only odoo18c",
-		Args:    stackArgError,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -339,10 +381,6 @@ recreating anything. Use 'soit stack down' to remove them.`,
 					errs = append(errs, fmt.Errorf("%s: %w", stacks[i].Name, err))
 				}
 			}
-			rt.UI.Step("infra")
-			if err := a.InfraCompose().Stop(ctx); err != nil {
-				errs = append(errs, fmt.Errorf("infra: %w", err))
-			}
 			return errors.Join(errs...)
 		},
 	}
@@ -351,17 +389,20 @@ recreating anything. Use 'soit stack down' to remove them.`,
 }
 
 func (rt *Runtime) newStackStartCmd() *cobra.Command {
-	var only []string
+	var (
+		only      []string
+		withInfra bool
+	)
 	cmd := &cobra.Command{
-		Use:   "start [stack]",
-		Short: "Start infra, then every stopped stack",
-		Long: `Start the infrastructure first, then every stopped stack in startup order
-(see 'soit stack order').
+		Use:   "start [stack...]",
+		Short: "Start stopped stacks (requires infra unless --with-infra)",
+		Long: `Start every stopped stack in startup order (see 'soit stack order').
+The infrastructure is not touched by default; use --with-infra to start it
+first.
 
 This uses the existing containers; it does not recreate them. Use
 'soit stack up' to create missing containers or apply compose changes.`,
-		Example: "  soit stack start\n  soit stack start odoo18c\n  soit stack start --only odoo18c",
-		Args:    stackArgError,
+		Example: "  soit stack start\n  soit stack start odoo18c\n  soit stack start --only odoo18c\n  soit stack start --with-infra",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -373,9 +414,13 @@ This uses the existing containers; it does not recreate them. Use
 			}
 			ctx := cmd.Context()
 			var errs []error
-			rt.UI.Step("infra")
-			if err := a.InfraCompose().Start(ctx); err != nil {
-				errs = append(errs, fmt.Errorf("infra: %w", err))
+			if withInfra {
+				rt.UI.Step("infra")
+				if err := a.InfraCompose().Start(ctx); err != nil {
+					errs = append(errs, fmt.Errorf("infra: %w", err))
+				}
+			} else if err := rt.ensureInfraRunning(ctx); err != nil {
+				return err
 			}
 			for _, s := range stacks {
 				rt.UI.Step("stack %s", s.Name)
@@ -386,22 +431,27 @@ This uses the existing containers; it does not recreate them. Use
 			return errors.Join(errs...)
 		},
 	}
-	cmd.Flags().StringArrayVar(&only, "only", nil, "limit to these stacks (repeatable)")
+	f := cmd.Flags()
+	f.StringArrayVar(&only, "only", nil, "limit to these stacks (repeatable)")
+	f.BoolVar(&withInfra, "with-infra", false, "start the infrastructure first")
 	return markMutating(cmd)
 }
 
 func (rt *Runtime) newStackRestartCmd() *cobra.Command {
-	var only []string
+	var (
+		only      []string
+		withInfra bool
+	)
 	cmd := &cobra.Command{
-		Use:   "restart [stack]",
-		Short: "Restart infra and every stack",
-		Long: `Restart the infrastructure, then every stack in startup order (see
-'soit stack order').
+		Use:   "restart [stack...]",
+		Short: "Restart stacks (requires infra unless --with-infra)",
+		Long: `Restart every stack in startup order (see 'soit stack order').
+The infrastructure is not touched by default; use --with-infra to restart it
+first.
 
 The compose files are not re-read for new containers; use 'soit stack up'
 when you changed a compose file or an image.`,
-		Example: "  soit stack restart\n  soit stack restart odoo18c\n  soit stack restart --only odoo18c",
-		Args:    stackArgError,
+		Example: "  soit stack restart\n  soit stack restart odoo18c\n  soit stack restart --only odoo18c\n  soit stack restart --with-infra",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -413,9 +463,13 @@ when you changed a compose file or an image.`,
 			}
 			ctx := cmd.Context()
 			var errs []error
-			rt.UI.Step("infra")
-			if err := a.InfraCompose().Restart(ctx); err != nil {
-				errs = append(errs, fmt.Errorf("infra: %w", err))
+			if withInfra {
+				rt.UI.Step("infra")
+				if err := a.InfraCompose().Restart(ctx); err != nil {
+					errs = append(errs, fmt.Errorf("infra: %w", err))
+				}
+			} else if err := rt.ensureInfraRunning(ctx); err != nil {
+				return err
 			}
 			for _, s := range stacks {
 				rt.UI.Step("stack %s", s.Name)
@@ -426,7 +480,9 @@ when you changed a compose file or an image.`,
 			return errors.Join(errs...)
 		},
 	}
-	cmd.Flags().StringArrayVar(&only, "only", nil, "limit to these stacks (repeatable)")
+	f := cmd.Flags()
+	f.StringArrayVar(&only, "only", nil, "limit to these stacks (repeatable)")
+	f.BoolVar(&withInfra, "with-infra", false, "restart the infrastructure first")
 	return markMutating(cmd)
 }
 
@@ -436,16 +492,19 @@ type projectStatus struct {
 	Error    string            `json:"error,omitempty"`
 }
 
-func (rt *Runtime) collectStatus(ctx context.Context, stacks []infra.Stack) ([]projectStatus, error) {
+func (rt *Runtime) collectStatus(ctx context.Context, stacks []infra.Stack, includeInfra bool) ([]projectStatus, error) {
 	a, err := rt.app()
 	if err != nil {
 		return nil, err
 	}
-	projects := []projectStatus{{Project: "infra"}}
-	if services, err := a.InfraCompose().PS(ctx); err != nil {
-		projects[0].Error = err.Error()
-	} else {
-		projects[0].Services = services
+	var projects []projectStatus
+	if includeInfra {
+		projects = append(projects, projectStatus{Project: "infra"})
+		if services, err := a.InfraCompose().PS(ctx); err != nil {
+			projects[0].Error = err.Error()
+		} else {
+			projects[0].Services = services
+		}
 	}
 	for _, s := range stacks {
 		project := projectStatus{Project: s.Name}
@@ -459,8 +518,8 @@ func (rt *Runtime) collectStatus(ctx context.Context, stacks []infra.Stack) ([]p
 	return projects, nil
 }
 
-func (rt *Runtime) printStatus(ctx context.Context, stacks []infra.Stack) error {
-	projects, err := rt.collectStatus(ctx, stacks)
+func (rt *Runtime) printStatus(ctx context.Context, stacks []infra.Stack, includeInfra bool) error {
+	projects, err := rt.collectStatus(ctx, stacks, includeInfra)
 	if err != nil {
 		return err
 	}
@@ -489,16 +548,18 @@ func (rt *Runtime) newStackPSCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "ps",
 		Aliases: []string{"status"},
-		Short:   "Show the state of every service",
-		Long: `Show the state and health of every service in the infrastructure and in each
-stack. A project with no containers is reported as "not created".`,
+		Short:   "Show the state of every stack service",
+		Long: `Show the state and health of every service in each stack. A stack
+with no containers is reported as "not created".
+
+Use 'soit infra ps' for the infrastructure (db, nginx, certbot).`,
 		Example: "  soit stack ps\n  soit stack ps -o json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			stacks, err := rt.selectedStacks(nil)
 			if err != nil {
 				return err
 			}
-			return rt.printStatus(cmd.Context(), stacks)
+			return rt.printStatus(cmd.Context(), stacks, false)
 		},
 	}
 }
@@ -511,12 +572,14 @@ func (rt *Runtime) newStackHealthCmd() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "health",
-		Short: "Consolidated health report (exit 3 with --check when unhealthy)",
-		Long: `Report the health of the infrastructure and every stack.
+		Short: "Consolidated health report for stacks (exit 3 with --check when unhealthy)",
+		Long: `Report the health of every stack.
 
 With --check the command exits 3 when any service is unhealthy, which makes
 it suitable for CI and monitoring. With --wait it polls until everything is
-healthy or --wait-timeout expires.`,
+healthy or --wait-timeout expires.
+
+Use 'soit infra health' for the infrastructure.`,
 		Example: `  soit stack health
   soit stack health --wait --wait-timeout 2m
   soit stack health --check -q`,
@@ -528,7 +591,7 @@ healthy or --wait-timeout expires.`,
 			ctx := cmd.Context()
 			deadline := time.Now().Add(waitTimeout)
 			for {
-				projects, err := rt.collectStatus(ctx, stacks)
+				projects, err := rt.collectStatus(ctx, stacks, false)
 				if err != nil {
 					return err
 				}
@@ -550,7 +613,7 @@ healthy or --wait-timeout expires.`,
 							return err
 						}
 					} else {
-						_ = rt.printStatus(ctx, stacks)
+						_ = rt.printStatus(ctx, stacks, false)
 					}
 					if check && unhealthy > 0 {
 						return ui.Exitf(ui.ExitDrift, "%d service(s) are not healthy", unhealthy)
@@ -575,16 +638,18 @@ func (rt *Runtime) newStackLogsCmd() *cobra.Command {
 		since  string
 	)
 	cmd := &cobra.Command{
-		Use:   "logs [stack|infra]",
-		Short: "Follow logs for all projects or one of them",
-		Long: `Show logs from the infrastructure or from one stack.
+		Use:   "logs [stack]",
+		Short: "Follow logs for one stack (or all stacks)",
+		Long: `Show logs from one stack, or from every stack when no target is given.
 
-Without a target, logs from every project are merged (and followed in
-parallel by default). Use --follow=false for a snapshot, which is the best
-first step when diagnosing a failed command.`,
+Logs from multiple stacks are merged (and followed in parallel by default).
+Use --follow=false for a snapshot, which is the best first step when
+diagnosing a failed command.
+
+Use 'soit infra logs' for the infrastructure logs.`,
 		Example: `  soit stack logs
   soit stack logs odoo18c --follow=false --tail 200
-  soit stack logs infra --since 1h`,
+  soit stack logs odoo18c --since 1h`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
@@ -596,24 +661,24 @@ first step when diagnosing a failed command.`,
 			if len(args) == 1 {
 				target = args[0]
 			}
+			if target == "infra" {
+				return ui.WithHints(
+					ui.Exitf(ui.ExitUsage, "stack logs does not manage infra logs"),
+					"use: soit infra logs",
+				)
+			}
 			if target != "" {
-				var client *compose.Client
-				if target == "infra" {
-					client = a.InfraCompose()
-				} else {
-					stack, err := a.Layout.Stack(target)
-					if err != nil {
-						return err
-					}
-					client = a.StackCompose(stack)
+				stack, err := a.Layout.Stack(target)
+				if err != nil {
+					return err
 				}
-				return client.Logs(ctx, tail, follow, since, nil)
+				return a.StackCompose(stack).Logs(ctx, tail, follow, since, nil)
 			}
 			stacks, err := a.Layout.Stacks()
 			if err != nil {
 				return err
 			}
-			clients := []*compose.Client{a.InfraCompose()}
+			var clients []*compose.Client
 			for _, s := range stacks {
 				clients = append(clients, a.StackCompose(s))
 			}
@@ -645,28 +710,26 @@ first step when diagnosing a failed command.`,
 func (rt *Runtime) newStackPullCmd() *cobra.Command {
 	var only []string
 	cmd := &cobra.Command{
-		Use:   "pull",
-		Short: "Pull the latest images for infra and every stack",
-		Long: `Pull the images declared by the infrastructure and every stack.
+		Use:   "pull [stack...]",
+		Short: "Pull the latest images for stacks",
+		Long: `Pull the images declared by the selected stacks (or every stack).
 
 Pulling does not recreate containers; use 'soit stack update' to pull and
-recreate only the projects whose image IDs changed.`,
-		Example: "  soit stack pull\n  soit stack pull --only odoo18c",
-		RunE: func(cmd *cobra.Command, _ []string) error {
+recreate only the stacks whose image IDs changed.
+
+Use 'soit infra pull' for the infrastructure images.`,
+		Example: "  soit stack pull\n  soit stack pull odoo18c\n  soit stack pull --only odoo18c",
+		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
 				return err
 			}
-			stacks, err := rt.selectedStacks(only)
+			stacks, err := rt.selectedStacks(mergeStackArgs(args, only))
 			if err != nil {
 				return err
 			}
 			ctx := cmd.Context()
 			var errs []error
-			rt.UI.Step("infra")
-			if err := a.InfraCompose().Pull(ctx); err != nil {
-				errs = append(errs, fmt.Errorf("infra: %w", err))
-			}
 			for _, s := range stacks {
 				rt.UI.Step("stack %s", s.Name)
 				if err := a.StackCompose(s).Pull(ctx); err != nil {
@@ -686,30 +749,31 @@ func (rt *Runtime) newStackUpdateCmd() *cobra.Command {
 		force bool
 	)
 	cmd := &cobra.Command{
-		Use:   "update",
-		Short: "Pull images and recreate only the projects whose images changed",
-		Long: `Pull images and recreate only the projects whose image IDs changed.
+		Use:   "update [stack...]",
+		Short: "Pull images and recreate only the stacks whose images changed",
+		Long: `Pull images and recreate only the selected stacks whose image IDs
+changed.
 
 The command compares the image fingerprint before and after pulling, so
-projects with unchanged images are left running. Use --force to recreate
-anyway (for example after changing environment variables).`,
+stacks with unchanged images are left running. Use --force to recreate
+anyway (for example after changing environment variables).
+
+Use 'soit infra update' for the infrastructure images.`,
 		Example: `  soit stack update
+  soit stack update odoo18c
   soit stack update --only odoo18c
   soit stack update --force`,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
 				return err
 			}
-			stacks, err := rt.selectedStacks(only)
+			stacks, err := rt.selectedStacks(mergeStackArgs(args, only))
 			if err != nil {
 				return err
 			}
 			ctx := cmd.Context()
 			recreate := force || rt.Opts.Force
-			if err := updateProject(ctx, rt, "infra", a.InfraCompose(), recreate); err != nil {
-				return err
-			}
 			for _, s := range stacks {
 				if err := updateProject(ctx, rt, s.Name, a.StackCompose(s), recreate); err != nil {
 					return err
@@ -748,26 +812,25 @@ func updateProject(ctx context.Context, rt *Runtime, name string, client *compos
 func (rt *Runtime) newStackBuildCmd() *cobra.Command {
 	var only []string
 	cmd := &cobra.Command{
-		Use:   "build",
-		Short: "Build images for infra and stacks",
-		Long: `Build the images declared by the infrastructure and every stack.
+		Use:   "build [stack...]",
+		Short: "Build images for stacks",
+		Long: `Build the images declared by the selected stacks (or every stack).
 
 Use --only to limit the build to specific stacks. This does not start or
-recreate containers; pair it with 'soit stack up'.`,
-		Example: "  soit stack build\n  soit stack build --only odoo18c",
-		RunE: func(cmd *cobra.Command, _ []string) error {
+recreate containers; pair it with 'soit stack up'.
+
+Use 'soit infra build' for the infrastructure images.`,
+		Example: "  soit stack build\n  soit stack build odoo18c\n  soit stack build --only odoo18c",
+		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
 				return err
 			}
-			stacks, err := rt.selectedStacks(only)
+			stacks, err := rt.selectedStacks(mergeStackArgs(args, only))
 			if err != nil {
 				return err
 			}
 			ctx := cmd.Context()
-			if err := a.InfraCompose().Build(ctx); err != nil {
-				return fmt.Errorf("infra: %w", err)
-			}
 			for _, s := range stacks {
 				if err := a.StackCompose(s).Build(ctx); err != nil {
 					return fmt.Errorf("%s: %w", s.Name, err)
@@ -783,18 +846,20 @@ recreate containers; pair it with 'soit stack up'.`,
 func (rt *Runtime) newStackValidateCmd() *cobra.Command {
 	var only []string
 	cmd := &cobra.Command{
-		Use:   "validate [stack]",
-		Short: "Validate compose files without starting anything",
-		Long: `Validate docker-compose.infra.yml and the selected stack compose files.
+		Use:   "validate [stack...]",
+		Short: "Validate stack compose files without starting anything",
+		Long: `Validate the selected stack compose files.
 
-This runs 'docker compose config --quiet' for each project. It is a read-only
+This runs 'docker compose config --quiet' for each stack. It is a read-only
 check: it does not create or start containers. Use it after editing a compose
-file or before 'soit stack up'.`,
+file or before 'soit stack up'.
+
+Use 'soit infra validate' for docker-compose.infra.yml.`,
 		Example: `  soit stack validate
   soit stack validate odoo18c
+  soit stack validate odoo18c odoo17c
   soit stack validate --only odoo18c --only odoo17c
   soit stack validate -o json`,
-		Args: stackArgError,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a, err := rt.app()
 			if err != nil {
@@ -823,7 +888,6 @@ file or before 'soit stack up'.`,
 				}
 				rows = append(rows, r)
 			}
-			validate("infra", a.Layout.InfraCompose, a.InfraCompose())
 			for _, s := range stacks {
 				validate(s.Name, s.ComposeFile, a.StackCompose(s))
 			}
@@ -1146,15 +1210,16 @@ TTY by default; pass --no-tty for scripts and CI.`,
 
 func (rt *Runtime) newStackComposeCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "compose <infra|stack> <docker compose args...>",
-		Short: "Pass arguments straight to docker compose for one project",
-		Long: `Pass arguments straight to docker compose for one project.
+		Use:   "compose <stack> <docker compose args...>",
+		Short: "Pass arguments straight to docker compose for one stack",
+		Long: `Pass arguments straight to docker compose for one stack.
 
-The target must be "infra" or the name of an existing stack. Everything after
-the target is forwarded unchanged; this command disables soit's flag parsing,
-so use --root/SOIT_ROOT to choose the infrastructure.`,
-		Example: `  soit stack compose infra ps
-  soit stack compose odoo18c restart odoo
+The target must be the name of an existing stack. Everything after the
+target is forwarded unchanged; this command disables soit's flag parsing,
+so use --root/SOIT_ROOT to choose the infrastructure.
+
+Use 'soit infra compose' for the infrastructure project.`,
+		Example: `  soit stack compose odoo18c restart odoo
   soit stack compose odoo18c config`,
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1163,24 +1228,25 @@ so use --root/SOIT_ROOT to choose the infrastructure.`,
 				return err
 			}
 			if len(args) < 2 {
-				return ui.Exitf(ui.ExitUsage, "usage: soit stack compose <infra|stack> <docker compose args...>")
+				return ui.Exitf(ui.ExitUsage, "usage: soit stack compose <stack> <docker compose args...>")
 			}
 			target := args[0]
 			rest := args[1:]
 			if target == "--help" || target == "-h" {
-				fmt.Println("usage: soit stack compose <infra|stack> <docker compose args...>")
+				fmt.Println("usage: soit stack compose <stack> <docker compose args...>")
 				return nil
 			}
-			var client *compose.Client
 			if target == "infra" {
-				client = a.InfraCompose()
-			} else {
-				stack, err := a.Layout.Stack(target)
-				if err != nil {
-					return err
-				}
-				client = a.StackCompose(stack)
+				return ui.WithHints(
+					ui.Exitf(ui.ExitUsage, "stack compose does not manage infra"),
+					"use: soit infra compose <docker compose args...>",
+				)
 			}
+			stack, err := a.Layout.Stack(target)
+			if err != nil {
+				return err
+			}
+			client := a.StackCompose(stack)
 			return client.Compose(cmd.Context(), rest)
 		},
 	}

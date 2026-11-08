@@ -57,6 +57,30 @@ type CronData struct {
 	EveryMinutes int
 }
 
+type InfraComposeData struct {
+	ProjectName string
+	PgVersion   string
+	WithPgadmin bool
+}
+
+type EnvData struct {
+	ProjectName      string
+	PostgresUser     string
+	PostgresPassword string
+	PgVersion        string
+	ACMEEmail        string
+	WithPgadmin      bool
+	PGAdminEmail     string
+	PGAdminPassword  string
+}
+
+type EnvExampleData struct {
+	ProjectName  string
+	PostgresUser string
+	PgVersion    string
+	WithPgadmin  bool
+}
+
 // shellQuote protects a value that will be expanded by cron's shell.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"

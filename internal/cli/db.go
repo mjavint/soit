@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ydrsoluciones/soit/internal/app"
+	"github.com/ydrsoluciones/soit/internal/backup"
 	"github.com/ydrsoluciones/soit/internal/naming"
 	"github.com/ydrsoluciones/soit/internal/restore"
 	"github.com/ydrsoluciones/soit/internal/ui"
@@ -33,8 +34,8 @@ func dbHints(err error, envFile string) error {
 		return nil
 	}
 	return ui.WithHints(err,
-		"check PostgreSQL: soit stack ps",
-		"start the infrastructure: soit stack up",
+		"check PostgreSQL: soit infra ps",
+		"start the infrastructure: soit infra up",
 		fmt.Sprintf("verify POSTGRES_USER/POSTGRES_PASSWORD in %s: soit config show", envFile),
 	)
 }
@@ -47,15 +48,18 @@ func (rt *Runtime) newDBCmd() *cobra.Command {
 		Long: `Manage PostgreSQL databases inside the infra db container.
 
 All commands use psql without a shell, so passwords never appear in argv.
-Use 'soit db restore' for Odoo ZIP backups (database + filestore).`,
+Use 'soit db backup' to create an Odoo ZIP backup (database + filestore)
+and 'soit db restore' to restore one.`,
 		Example: `  soit db list
   soit db create staging
+  soit db backup staging --stack odoo18c
   soit db restore backup.zip --db staging --stack odoo18c`,
 	}
 	cmd.AddCommand(
 		rt.newDBListCmd(),
 		rt.newDBCreateCmd(),
 		rt.newDBDropCmd(),
+		rt.newDBBackupCmd(),
 		rt.newDBRestoreCmd(),
 	)
 	return cmd
@@ -176,6 +180,77 @@ This does not delete filestores or nginx configuration.`,
 		},
 	}
 	cmd.Flags().BoolVar(&terminate, "terminate", false, "terminate active connections (DROP ... WITH (FORCE))")
+	return markMutating(cmd)
+}
+
+func (rt *Runtime) newDBBackupCmd() *cobra.Command {
+	var (
+		stack       string
+		output      string
+		format      string
+		noFilestore bool
+	)
+	cmd := &cobra.Command{
+		Use:   "backup <db>",
+		Short: "Back up a database (database + filestore) as a ZIP",
+		Long: `Back up a PostgreSQL database and its Odoo filestore in one ZIP.
+
+The dump is streamed from the db container with pg_dump (the password never
+appears in argv) and stored as dump.sql (default, Odoo-compatible) or
+dump.dump (--format custom, pg_dump -Fc). The filestore of the selected stack
+is stored under filestore/<db>/.
+
+The ZIP is written to <root>/dbs/<db>-<timestamp>.zip (0600) with a .sha256
+sidecar. If --stack is omitted it is inferred from the stack whose odoo.conf
+already points to <db>; pass --no-filestore to back up only the database.
+
+Restore it later with 'soit db restore <zip> --db <db> --stack <stack>'.`,
+		Example: `  soit db backup odoo18c --stack odoo18c
+  soit db backup ydr_prod --stack ydrsoluciones
+  soit db backup staging --no-filestore
+  soit db backup staging --format custom --output dbs/staging.zip
+  soit --dry-run db backup staging --stack demo`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			a, err := rt.app()
+			if err != nil {
+				return err
+			}
+			result, err := backup.BackupDB(cmd.Context(), rt.backupDeps(a), backup.DBOptions{
+				Database:    args[0],
+				Stack:       stack,
+				Output:      output,
+				Format:      format,
+				NoFilestore: noFilestore,
+			})
+			if err != nil {
+				return dbHints(err, a.Cfg.EnvFile)
+			}
+			if rt.json() {
+				return rt.UI.PrintJSON(result)
+			}
+			if rt.Opts.DryRun {
+				rt.UI.Plan("+", "backup database %s (%s) to %s", result.Database, result.Format, result.Output)
+				return nil
+			}
+			rt.UI.Printf("\n")
+			rt.UI.Table([]string{"field", "value"}, [][]string{
+				{"database", result.Database},
+				{"stack", result.Stack},
+				{"dump", fmt.Sprintf("%s (%s)", result.Dump, result.Format)},
+				{"filestore", fmt.Sprintf("%d files", result.Files)},
+				{"output", result.Output},
+				{"checksum", result.Checksum},
+			})
+			rt.UI.Success("backup created")
+			return nil
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&stack, "stack", "", "stack that owns the filestore (default: inferred from odoo.conf)")
+	f.StringVar(&output, "output", "", "ZIP path (default: <root>/dbs/<db>-<timestamp>.zip)")
+	f.StringVar(&format, "format", "odoo", "odoo (plain SQL) or custom (pg_dump -Fc)")
+	f.BoolVar(&noFilestore, "no-filestore", false, "back up only the database")
 	return markMutating(cmd)
 }
 

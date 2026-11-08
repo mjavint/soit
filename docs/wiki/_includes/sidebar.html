@@ -1,0 +1,19 @@
+<aside class="docs-sidebar" aria-label="Temas principales">
+  <div class="sidebar-heading">Temas principales</div>
+  {% for group in site.data.navigation %}
+    <div class="sidebar-group">
+      <h3>{{ group.title }}</h3>
+      <ul>
+        {% for item in group.items %}
+          <li>
+            {% if item.url == page.url %}
+              <a href="{{ item.url | relative_url }}" class="active" aria-current="page">{{ item.title }}</a>
+            {% else %}
+              <a href="{{ item.url | relative_url }}">{{ item.title }}</a>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endfor %}
+</aside>

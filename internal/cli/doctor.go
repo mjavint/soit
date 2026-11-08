@@ -136,7 +136,7 @@ func runDiagnostics(ctx context.Context, a *app.App, u *ui.UI) []diagnostic {
 	}
 
 	if res, err := local.Run(ctx, runner.Command{Name: "docker", Args: []string{"network", "inspect", a.Cfg.SharedNetwork()}}); err != nil || strings.TrimSpace(res.Stdout) == "" {
-		add("network", statusWarn, fmt.Sprintf("%s does not exist yet (run 'soit stack up')", a.Cfg.SharedNetwork()))
+		add("network", statusWarn, fmt.Sprintf("%s does not exist yet (run 'soit infra up')", a.Cfg.SharedNetwork()))
 	} else {
 		add("network", statusOK, a.Cfg.SharedNetwork())
 	}

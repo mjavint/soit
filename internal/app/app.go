@@ -119,7 +119,7 @@ func (a *App) EnsureInfraRunning(ctx context.Context) error {
 	}
 	for _, required := range []string{"db", "nginx"} {
 		if !have[required] {
-			return fmt.Errorf("infra service %q is not running: run 'soit stack up' first", required)
+			return fmt.Errorf("infra service %q is not running: run 'soit infra up' first", required)
 		}
 	}
 	return nil

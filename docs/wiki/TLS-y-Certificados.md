@@ -183,6 +183,6 @@ Si el certificado no cubre el dominio, la emisión fallará; revisa los SAN con
 | Certificado renovado pero nginx sirve el viejo | `soit cert reload`; revisa el timer y `.soit/cert-reload.json`. |
 | Timer no corre | `cat /etc/cron.d/soit-cert-reload`; `tail -f .soit/logs/cert-reload.log`; permisos de root. |
 | `install-timer` falla | Ejecuta con `sudo` o usa `--print-cron`. |
-| `nginx -t` falla tras emitir | SOIT restaura el vhost anterior; revisa `soit stack logs infra --follow=false`. |
+| `nginx -t` falla tras emitir | SOIT restaura el vhost anterior; revisa `soit infra logs --follow=false`. |
 
 Más casos: [Troubleshooting](Troubleshooting).

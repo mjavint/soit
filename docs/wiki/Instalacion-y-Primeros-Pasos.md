@@ -59,9 +59,9 @@ En macOS puedes usar `shasum -a 256` en lugar de `sha256sum`.
 
 ## La raíz de infraestructura
 
-SOIT **no genera** el `docker-compose.infra.yml` inicial: asume que ya existe
-una raíz de infraestructura como la del repositorio de Odoo. Lo que sí hace es
-descubrirla, validarla y operar sobre ella.
+SOIT puede generar el `docker-compose.infra.yml` inicial con
+`soit infra init ./odoo-infra`. Si la raíz ya existe, SOIT la descubre, la
+valida y opera sobre ella.
 
 La raíz se busca en este orden:
 
@@ -83,8 +83,11 @@ estructura:
 ```text
 odoo-infra/
 ├── docker-compose.infra.yml
-├── .env
+├── .env                     # generado por `soit infra init` (0600)
+├── .env.example
+├── .gitignore
 ├── stacks/
+│   ├── .order
 │   └── <stack>/
 │       ├── docker-compose.yml
 │       ├── odoo.conf
@@ -155,17 +158,21 @@ Si algo falla, revisa [Troubleshooting](Troubleshooting) antes de seguir.
 El orden recomendado es:
 
 ```bash
-# 1. Diagnóstico
+# 1. Si partes de cero, crea el árbol (no necesita Docker)
+soit infra init ./odoo-infra
+cd ./odoo-infra
+
+# 2. Diagnóstico
 soit doctor
 soit config validate
 
-# 2. Arrancar db, nginx, certbot y demás servicios de infra
-soit stack up
+# 3. Arrancar db, nginx, certbot y demás servicios de infra
+soit infra up
 
-# 3. Crear la primera instancia Odoo 18
+# 4. Crear la primera instancia Odoo 18
 soit instance create odoo18.example.com --odoo-version 18.0
 
-# 4. Verificar
+# 5. Verificar
 soit instance list
 soit instance status odoo18
 soit stack health --wait --check

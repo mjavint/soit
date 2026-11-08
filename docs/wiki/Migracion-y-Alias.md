@@ -8,20 +8,20 @@ cambios de comportamiento que afectan a una infraestructura existente.
 
 | Legacy | SOIT |
 | --- | --- |
-| `./manage.sh up` | `soit stack up` |
-| `./manage.sh down` | `soit stack down` |
-| `./manage.sh start` | `soit stack start` |
-| `./manage.sh stop` | `soit stack stop` |
-| `./manage.sh restart` | `soit stack restart` |
-| `./manage.sh ps` / `status` | `soit stack ps` |
-| `./manage.sh health` | `soit stack health` |
-| `./manage.sh logs [stack]` | `soit stack logs [stack\|infra]` |
-| `./manage.sh pull` | `soit stack pull` |
-| `./manage.sh update` | `soit stack update` |
-| `./manage.sh build` | `soit stack build` |
+| `./manage.sh up` | `soit up` (o `soit infra` + `soit stack`) |
+| `./manage.sh down` | `soit down` |
+| `./manage.sh start` | `soit start` |
+| `./manage.sh stop` | `soit stop` |
+| `./manage.sh restart` | `soit restart` |
+| `./manage.sh ps` / `status` | `soit ps` (o `soit infra ps` + `soit stack ps`) |
+| `./manage.sh health` | `soit health` (o `soit infra/stack health`) |
+| `./manage.sh logs [stack]` | `soit logs [stack\|infra]` (o `soit stack/infra logs`) |
+| `./manage.sh pull` | `soit pull` (o `soit infra/stack pull`) |
+| `./manage.sh update` | `soit update` (o `soit infra/stack update`) |
+| `./manage.sh build` | `soit build` (o `soit infra/stack build`) |
 | `./manage.sh list` / `ls` | `soit stack list` / `soit instance list` |
 | `./manage.sh exec <stack> <svc> <cmd...>` | `soit stack exec <stack> <svc> -- <cmd...>` |
-| `./manage.sh infra <args...>` | `soit stack compose infra <args...>` |
+| `./manage.sh infra <args...>` | `soit infra compose <args...>` |
 | `./manage.sh stack <name> <args...>` | `soit stack compose <name> <args...>` |
 | `./odoo-instance.sh <domain> --odoo-version <ver>` | `soit instance create <domain> --odoo-version <ver>` |
 | `./odoo-instance.sh renew [domain] --force` | `soit cert renew [domain]` |
@@ -43,10 +43,10 @@ Además de los comandos nuevos, la raíz acepta alias ocultos:
 
 | Alias | Equivalente |
 | --- | --- |
-| `soit up` / `down` / `start` / `stop` / `restart` | `soit stack <mismo>` |
-| `soit ps` / `status` | `soit stack ps` |
-| `soit health` / `logs` / `pull` / `update` / `build` | `soit stack <mismo>` |
-| `soit list` / `ls` / `exec` | `soit stack <mismo>` |
+| `soit up` / `down` / `start` / `stop` / `restart` | agregado infra + stacks |
+| `soit ps` / `status` | agregado infra + stacks |
+| `soit health` / `logs` / `pull` / `update` / `build` | agregado infra + stacks |
+| `soit list` / `ls` / `exec` | `soit stack list` / `soit stack exec` |
 | `soit certs` | `soit cert list` |
 
 Alias de subcomandos:
@@ -63,10 +63,17 @@ Alias de subcomandos:
 | `soit service add` | `soit service expose` |
 | `soit db ls` | `soit db list` |
 
-Los alias de grupo: `stacks`, `instances`, `services`, `certs`,
-`certificate`, `certificates`, `database`, `databases`.
+Los alias de grupo: `stacks`, `infrastructure`, `instances`, `services`,
+`certs`, `certificate`, `certificates`, `database`, `databases`.
 
 ## Cambios de comportamiento
+
+### `infra` vs `stack`
+
+Antes `soit stack up/down/start/stop/restart` operaban infra + stacks. Ahora
+`soit stack ...` es solo stacks y `soit infra ...` es solo infra; los alias
+de raíz (`soit up`, `soit down`, ...) mantienen el comportamiento agregado.
+`soit stack up/start/restart` exigen infra corriendo salvo `--with-infra`.
 
 ### `odoo.conf`: `logfile`
 
@@ -152,7 +159,7 @@ escribe `nginx/conf.d/.htpasswd` y genera un vhost válido.
 - [ ] Instala SOIT y ejecuta `soit doctor`.
 - [ ] Revisa `soit config show` y `soit config validate`.
 - [ ] Comprueba que `POSTGRES_PASSWORD` y `ACME_EMAIL` están bien.
-- [ ] Ejecuta `soit stack ps` y `soit stack health --check`.
+- [ ] Ejecuta `soit infra ps`, `soit stack ps` y `soit stack health --check`.
 - [ ] Prueba un `instance create --dry-run` sobre una instancia existente.
 - [ ] Ejecuta `instance create` para migrar `odoo.conf` gestionados.
 - [ ] Instala el timer nuevo y retira el cron legacy.

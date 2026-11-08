@@ -177,7 +177,7 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 			exists = false
 		} else {
 			return res, ui.WithHints(fmt.Errorf("check database %s: %w", dbName, err),
-				"check PostgreSQL: soit stack ps",
+				"check PostgreSQL: soit infra ps",
 				fmt.Sprintf("verify POSTGRES_USER/POSTGRES_PASSWORD in %s: soit config show", d.Cfg.EnvFile),
 			)
 		}
@@ -187,8 +187,8 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 		tables, err = d.DB.TableCount(ctx, dbName)
 		if err != nil {
 			return res, ui.WithHints(fmt.Errorf("inspect database %s: %w", dbName, err),
-				"check PostgreSQL: soit stack ps",
-				"inspect the db container: soit stack logs infra --follow=false --tail 100",
+				"check PostgreSQL: soit infra ps",
+				"inspect the db container: soit infra logs --follow=false --tail 100",
 			)
 		}
 		d.UI.Info("database %s already exists (%d tables)", dbName, tables)
@@ -198,7 +198,7 @@ func Create(ctx context.Context, d Deps, opts CreateOptions) (Result, error) {
 		} else {
 			if err := d.DB.Create(ctx, dbName); err != nil {
 				return res, ui.WithHints(fmt.Errorf("create database %s: %w", dbName, err),
-					"check PostgreSQL: soit stack ps",
+					"check PostgreSQL: soit infra ps",
 					fmt.Sprintf("verify POSTGRES_USER/POSTGRES_PASSWORD in %s: soit config show", d.Cfg.EnvFile),
 				)
 			}
@@ -299,7 +299,7 @@ func initHints(output, stackName, dbName, envFile, dataDir string) []string {
 	) || (strings.Contains(lower, "does not exist") && containsAny(lower, "database", "role"))
 	if dbFailure {
 		hints = append(hints,
-			"verify PostgreSQL is healthy: soit stack ps",
+			"verify PostgreSQL is healthy: soit infra ps",
 			fmt.Sprintf("verify POSTGRES_USER/POSTGRES_PASSWORD in %s: soit config show", envFile),
 		)
 	}
@@ -329,7 +329,7 @@ func mentionsFontWarningText(s string) bool {
 func tlsHints(err error, envFile string) error {
 	hints := []string{
 		"check DNS and port 80: soit doctor",
-		"inspect nginx/certbot: soit stack logs infra --follow=false --tail 200",
+		"inspect nginx/certbot: soit infra logs --follow=false --tail 200",
 		"for a private instance without TLS use --skip-tls",
 	}
 	if strings.Contains(strings.ToLower(err.Error()), "acme email") {
@@ -743,7 +743,7 @@ func (d Deps) ensureInfra(ctx context.Context) error {
 	if err != nil {
 		return ui.WithHints(fmt.Errorf("inspect infrastructure services: %w", err),
 			"check Docker and the infra project: soit doctor",
-			"start the infrastructure: soit stack up",
+			"start the infrastructure: soit infra up",
 		)
 	}
 	have := map[string]bool{}
@@ -753,9 +753,9 @@ func (d Deps) ensureInfra(ctx context.Context) error {
 	for _, required := range []string{"db", "nginx"} {
 		if !have[required] {
 			return ui.WithHints(
-				fmt.Errorf("infra service %q is not running: run 'soit stack up' first", required),
-				"start the infrastructure: soit stack up",
-				"inspect services: soit stack ps",
+				fmt.Errorf("infra service %q is not running: run 'soit infra up' first", required),
+				"start the infrastructure: soit infra up",
+				"inspect services: soit infra ps",
 			)
 		}
 	}

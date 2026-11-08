@@ -4,6 +4,21 @@ Esta página resume los cambios de comportamiento y ergonomía más recientes.
 No sustituye al changelog de GitHub Releases; sirve para entender qué cambió
 en la operación diaria.
 
+## Arquitectura por grupos y backups
+
+- Nuevo grupo `soit infra *` para la infraestructura (db, nginx, certbot):
+  `init`, `up/down/start/stop/restart`, `ps`, `health`, `logs`, `pull`,
+  `update`, `build`, `validate`, `backup` y `compose`.
+- `soit stack *` es ahora solo ciclo de vida de stacks; `up/start/restart`
+  exigen infra corriendo salvo `--with-infra`. Los alias de raíz
+  (`soit up`, `soit down`, ...) mantienen el comportamiento agregado.
+- `soit infra init [dir]` crea el árbol mínimo de infra sin Docker.
+- `soit db backup <db> --stack <stack>` crea un ZIP Odoo (dump + filestore);
+  `soit infra backup`, `soit stack backup` y `soit backup` crean ZIP de
+  archivos de infra/stacks.
+- La wiki usa un layout de 3 paneles: temas principales a la izquierda,
+  contenido en el centro y “En esta página” a la derecha.
+
 ## Diagnóstico de instancias
 
 - `instance create` ejecuta la inicialización de Odoo con
@@ -16,7 +31,7 @@ en la operación diaria.
   - reintento manual con `--logfile=/dev/stderr`,
   - flujo `--skip-init` + `soit db restore`.
 - Si se detecta un fallo de conexión/autenticación a PostgreSQL, se añaden
-  hints para revisar `soit stack ps` y `soit config show`.
+  hints para revisar `soit infra ps` y `soit config show`.
 - Si se detecta el `logfile` legacy, se sugiere re-ejecutar `instance create`
   para migrarlo.
 - Si Odoo falla con `PermissionError` en `/var/lib/odoo/filestore`, hay un hint
@@ -60,8 +75,8 @@ en la operación diaria.
 - `Long` y `Example` incluyen contexto y ejemplos por comando.
 - Alias visibles: `instance new`, `instance show`, `instance ls`, `stack ls`,
   `cert ls`, `service ls`, `service add`, `db ls`.
-- Alias de grupo: `stacks`, `instances`, `services`, `certs`,
-  `certificate`, `certificates`, `database`, `databases`.
+- Alias de grupo: `stacks`, `infrastructure`, `instances`, `services`,
+  `certs`, `certificate`, `certificates`, `database`, `databases`.
 - Validación fail-fast de argumentos:
   - `instance create` exige un dominio y `--odoo-version`,
   - `db restore` exige un ZIP y `--db`,

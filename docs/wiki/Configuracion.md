@@ -57,7 +57,7 @@ subcomando:
 
 ```bash
 soit --dry-run stack up
-soit stack up --dry-run
+soit infra up --dry-run
 ```
 
 | Flag | Default | Uso |
@@ -116,7 +116,7 @@ Ejemplo de automatización:
 
 ```bash
 if ! soit --timeout 5m stack health --wait --check -q; then
-  soit stack ps
+  soit infra ps
   exit 1
 fi
 ```

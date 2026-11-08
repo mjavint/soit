@@ -8,14 +8,17 @@ SOIT distingue dos tipos de proyecto Compose:
   instancia Odoo (servicio `odoo`, normalmente `db` no; usa la BD de infra) y
   sus volúmenes/addons.
 
-El orden importa: en `up`/`start`, infra va primero; en `down`/`stop`, infra
-va al final para no romper la red compartida `<PROJECT_NAME>_shared`. Los
-stacks arrancan en el orden de `soit stack order` (`stacks/.order`); si no hay
-archivo de orden, se usa orden alfabético.
+El orden importa: `soit infra` gestiona la infraestructura; `soit stack`
+gestiona solo stacks. Los stacks arrancan en el orden de `soit stack order`
+(`stacks/.order`); si no hay archivo de orden, se usa orden alfabético. En
+los alias agregados de raíz (`soit up`, `soit down`, ...), infra va primero
+en `up/start` y al final en `down/stop` para no romper la red compartida
+`<PROJECT_NAME>_shared`.
 
 ## Ciclo de vida
 
 ```bash
+soit infra up
 soit stack up
 soit stack up odoo18
 soit stack ps
@@ -28,27 +31,29 @@ soit stack down
 soit stack down odoo18
 soit stack validate odoo18
 soit stack remove odoo18
+soit stack backup odoo18
 soit stack order
 ```
 
 | Comando | Efecto |
 | --- | --- |
-| `up` | Crea/arranca contenedores y espera salud. |
-| `down` | Detiene y elimina contenedores/redes del proyecto. |
-| `start` | Arranca contenedores detenidos. |
-| `stop` | Detiene contenedores sin eliminarlos. |
-| `restart` | `stop` + `start`. |
-| `ps` (alias `status`) | Estado y salud de todos los servicios. |
-| `health` | Informe consolidado; `--check` devuelve exit 3. |
-| `logs` | Logs de infra o de un stack. |
-| `pull` | Descarga imágenes. |
+| `up` | Crea/arranca stacks y espera salud. Requiere infra salvo `--with-infra`. |
+| `down` | Detiene y elimina contenedores/redes de stacks (no toca infra). |
+| `start` | Arranca stacks detenidos. Requiere infra salvo `--with-infra`. |
+| `stop` | Detiene stacks sin eliminarlos (no toca infra). |
+| `restart` | `stop` + `start` de stacks. Requiere infra salvo `--with-infra`. |
+| `ps` (alias `status`) | Estado y salud de los stacks. |
+| `health` | Informe consolidado de stacks; `--check` devuelve exit 3. |
+| `logs` | Logs de un stack o de todos los stacks. |
+| `pull` | Descarga imágenes de stacks. |
 | `build` | Construye imágenes con `build:`. |
-| `update` | Pull + recrea solo proyectos cuya imagen cambió. |
-| `validate` | Valida compose files sin arrancar nada. |
+| `update` | Pull + recrea solo stacks cuya imagen cambió. |
+| `validate` | Valida compose files de stacks sin arrancar nada. |
 | `remove` | Elimina un stack (down; volúmenes/archivos opcionales). |
 | `order` | Ver o definir el orden de arranque por defecto. |
+| `backup` | ZIP de archivos de stacks. |
 | `exec` | Ejecuta un comando dentro de un contenedor. |
-| `compose` | Pasa argumentos directamente a `docker compose`. |
+| `compose` | Pasa argumentos directamente a `docker compose` para un stack. |
 
 ## Flags de `stack up` / `down` / `start` / `stop` / `restart`
 
@@ -58,10 +63,12 @@ soit stack order
 | `--wait` | `true` (`up`) | Espera a que los servicios estén healthy. |
 | `--wait-timeout duration` | `3m` (`up`) | Espera máxima por proyecto. |
 | `--continue-on-error` | `false` | Sigue con el resto si un stack falla. |
+| `--with-infra` | `false` | Arranca/reinicia infra primero (`up`, `start`, `restart`). |
 | `-V`, `--volumes` | `false` | **Destructivo** en `down`: elimina volúmenes. Requiere `--yes`. |
 
 ```bash
 soit stack up odoo18
+soit stack up --with-infra
 soit stack up --only odoo18 --wait-timeout 10m
 soit stack up --wait=false
 soit stack up --continue-on-error
@@ -70,9 +77,9 @@ soit stack down --only odoo18
 soit stack down --volumes --yes
 ```
 
-> En `stack down --only <stack>` y `stack stop --only <stack>`, la
-> infraestructura también se baja/detiene al final. Si quieres bajar solo el
-> stack sin tocar infra, usa `soit stack compose <stack> down`.
+> `soit stack down` y `soit stack stop` nunca tocan infra. Para bajar todo
+> (incluida infra) usa `soit down`/`soit stop` (alias agregados) o primero
+> `soit stack down` y luego `soit infra down`.
 
 ## Estado y salud
 
@@ -101,8 +108,7 @@ soit --timeout 10m stack health --wait --check -q
 ## Logs
 
 ```bash
-soit stack logs                       # infra + todos, follow por defecto
-soit stack logs infra --follow=false --tail 50
+soit stack logs                       # todos los stacks, follow por defecto
 soit stack logs odoo18 -f --tail 200
 soit stack logs --since 24h
 ```
@@ -156,24 +162,24 @@ soit --dry-run stack update
 ```
 
 `update` compara los IDs de imagen antes y después de `pull` y recrea solo los
-proyectos cuya huella cambió. Si nada cambió, no recrea. `--force` fuerza la
-recreación aunque la imagen sea la misma. El proyecto `infra` siempre
-participa; `--only` limita solo los stacks.
+stacks cuya huella cambió. Si nada cambió, no recrea. `--force` fuerza la
+recreación aunque la imagen sea la misma. Usa `soit infra update` para la
+infraestructura.
 
 ## Escape hatch: `stack compose`
 
 ```bash
-soit stack compose <infra|stack> <docker compose args...>
+soit stack compose <stack> <docker compose args...>
 ```
 
-Pasa todo tal cual a `docker compose -f <proyecto> ...`. Este comando
+Pasa todo tal cual a `docker compose -f <stack> ...`. Este comando
 **desactiva el parseo de flags** de SOIT: lo que sigue al target es para
 Docker. Para elegir la raíz, usa `--root` o `SOIT_ROOT` antes del comando.
+Para la infraestructura usa `soit infra compose`.
 
 ```bash
-soit stack compose infra ps
-soit stack compose infra logs --tail 20 nginx
 soit stack compose odoo18 restart odoo
+soit stack compose odoo18 config
 soit --root /srv/odoo-infra stack compose odoo18 config
 ```
 
@@ -186,9 +192,10 @@ soit stack validate --only odoo18 --only odoo17
 soit stack validate -o json
 ```
 
-Ejecuta `docker compose config --quiet` para infra y los stacks seleccionados.
+Ejecuta `docker compose config --quiet` para los stacks seleccionados.
 Es de solo lectura: valida sintaxis, interpolación y servicios sin crear ni
 arrancar contenedores. Úsalo tras editar un compose y antes de `stack up`.
+Usa `soit infra validate` para `docker-compose.infra.yml`.
 
 ## Eliminar un stack
 
@@ -230,8 +237,8 @@ soit stack order -o json                  # para scripts
 
 `soit stack up`/`start`/`restart` respetan ese orden; `down`/`stop` lo
 recorren al revés. Los stacks no listados se añaden al final en orden
-alfabético. `infra` siempre va primero en `up`/`start` y al final en
-`down`/`stop`.
+alfabético. En los alias agregados de raíz, `infra` va primero en
+`up`/`start` y al final en `down`/`stop`.
 
 ## Servicios nginx genéricos
 
@@ -313,11 +320,11 @@ otros archivos gestionados.
 
 | Síntoma | Qué revisar |
 | --- | --- |
-| `db`/`nginx` no están corriendo | `soit stack up`; `soit stack ps`. |
+| `db`/`nginx` no están corriendo | `soit infra up`; `soit infra ps`; `soit stack ps`. |
 | Un servicio queda `starting` | `soit stack logs <stack> --follow=false`; `soit stack health --wait --wait-timeout 5m`. |
 | `stack update` no recrea | La imagen no cambió; usa `--force` si quieres recrear igual. |
 | `stack down --volumes` falla | Falta `--yes`; es destructivo. |
-| `nginx -t` falla | SOIT restaura el archivo anterior; revisa `soit stack logs infra --follow=false`. |
+| `nginx -t` falla | SOIT restaura el archivo anterior; revisa `soit infra logs --follow=false`. |
 | `service expose` falla por DNS | `dig +short <domain>`; `--skip-dns` solo para staging. |
 
 Más casos: [Troubleshooting](Troubleshooting).

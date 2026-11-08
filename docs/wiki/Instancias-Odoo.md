@@ -153,7 +153,7 @@ hint: if you are restoring a backup, re-run create with --skip-init and then:
 Si detecta un fallo de conexión/autenticación a PostgreSQL, añade:
 
 ```text
-hint: verify PostgreSQL is healthy: soit stack ps
+hint: verify PostgreSQL is healthy: soit infra ps
 hint: verify POSTGRES_USER/POSTGRES_PASSWORD in <env>: soit config show
 ```
 
@@ -286,9 +286,9 @@ soit stack down --only odoo18
 | --- | --- |
 | `--odoo-version is required` | Añade `--odoo-version 18.0`. |
 | DNS no coincide | `dig +short <domain>`; usa `--skip-dns` o `--allow-dns-mismatch` solo si es intencional. |
-| `db` o `nginx` no están corriendo | `soit stack up`. |
+| `db` o `nginx` no están corriendo | `soit infra up`. |
 | Fallo de `--init=base` | `soit stack logs <stack> --follow=false --tail 200`; ignora el warning de Courier. |
-| Timeout de salud | Sube `--wait-timeout`; revisa `soit stack ps` y `soit stack logs <stack>`. |
+| Timeout de salud | Sube `--wait-timeout`; revisa `soit infra ps`, `soit stack ps` y `soit stack logs <stack>`. |
 | Certificado no emitido | Revisa DNS, puerto 80, `ACME_EMAIL`; prueba `--staging`. |
 | `odoo.conf` no cambia | Puede ser un archivo no gestionado; revisa el marcador o usa `--force`. |
 

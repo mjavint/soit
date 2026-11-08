@@ -2,9 +2,10 @@
 
 ## ¿SOIT crea la infraestructura desde cero?
 
-No. SOIT asume que ya existe una raíz con `docker-compose.infra.yml` (y, si
-aplicas, `stacks/`, `nginx/`, `certbot/`). Lo que hace es descubrir esa raíz,
-validarla y operar sobre ella. No genera el compose de infraestructura.
+Sí. SOIT puede crear la raíz con `soit infra init ./odoo-infra`: genera el
+compose de infraestructura, el `.env`, los directorios (`stacks/`, `nginx/`,
+`certbot/`) y `stacks/.order`. Si la raíz ya existe, la descubre, la valida y
+opera sobre ella.
 
 ## ¿Dónde se configura la versión de Odoo?
 
@@ -70,7 +71,7 @@ soit db restore dbs/demo.zip --db demo --stack demo
 | Log | Ubicación |
 | --- | --- |
 | Odoo | `soit stack logs <stack>` (gracias a `logfile = /dev/stdout`). |
-| Infra (db, nginx, certbot) | `soit stack logs infra`. |
+| Infra (db, nginx, certbot) | `soit infra logs`. |
 | Restore | `.soit/logs/restore-*.log`. |
 | Timer de certificados | `.soit/logs/cert-reload.log`. |
 | Diagnóstico de un comando | stderr; usa `-v` para más detalle. |
@@ -196,7 +197,7 @@ Incluye:
 2. El comando exacto y su salida (stdout/stderr).
 3. `soit doctor -o json`
 4. `soit config show -o json` (revisa secretos)
-5. `soit stack ps -o json`
+5. `soit infra ps` / `soit stack ps -o json`
 6. Logs relevantes.
 
 No adjuntes `.env`, contraseñas, dumps ni claves privadas sin redactar.

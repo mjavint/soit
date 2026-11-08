@@ -14,6 +14,7 @@ soit doctor
 soit doctor -o json
 soit config show
 soit config show -o json
+soit infra ps
 soit stack ps
 soit stack ps -o json
 soit instance list -o json
@@ -30,7 +31,7 @@ soit -v <comando>
 soit stack logs <stack> --follow=false --tail 300
 
 # Logs de infra (db, nginx, certbot)
-soit stack logs infra --follow=false --tail 300
+soit infra logs --follow=false --tail 300
 ```
 
 La salida principal va a stdout; el progreso y los errores a stderr. Si
@@ -91,12 +92,13 @@ Checklist:
 
 ```bash
 # 1. ¿La infra está sana?
+soit infra ps
 soit stack ps
-soit stack logs infra --follow=false --tail 200
+soit infra logs --follow=false --tail 200
 
 # 2. ¿La BD conecta?
 soit config show
-soit stack logs infra --follow=false --tail 200
+soit infra logs --follow=false --tail 200
 
 # 3. Reintenta con logs visibles
 soit stack compose <stack> run --rm -T odoo \
@@ -112,7 +114,7 @@ Causas frecuentes:
 
 | Causa | Señal | Solución |
 | --- | --- | --- |
-| PostgreSQL no disponible | `connection refused`, `could not connect` | `soit stack up`; revisa `db`. |
+| PostgreSQL no disponible | `connection refused`, `could not connect` | `soit infra up`; revisa `soit infra ps`. |
 | Credenciales incorrectas | `password authentication failed` | Corrige `POSTGRES_USER`/`POSTGRES_PASSWORD`; `soit config show`. |
 | BD inexistente | `database ... does not exist` | Deja que `instance create` la cree o usa `db create`. |
 | `logfile` legacy | ruta `/var/log/odoo/odoo.log` | Re-ejecuta `instance create` para migrar a `/dev/stdout`. |
@@ -153,16 +155,17 @@ soit instance create ... --allow-dns-mismatch
 `instance create` exige que `db` y `nginx` estén disponibles.
 
 ```bash
-soit stack up
+soit infra up
+soit infra ps
 soit stack ps
 soit stack health --wait --check
 ```
 
-Si `stack up` falla:
+Si `infra up` falla:
 
 ```bash
-soit stack compose infra config
-soit stack logs infra --follow=false --tail 300
+soit infra compose config
+soit infra logs --follow=false --tail 300
 docker compose -f docker-compose.infra.yml ps
 ```
 
@@ -286,7 +289,7 @@ soit db restore backup.zip --db demo --stack demo --filestore=skip --no-chown
 soit service list
 soit cert list
 soit cert status --check
-soit stack logs infra --follow=false --tail 300
+soit infra logs --follow=false --tail 300
 soit cert reload
 ```
 
@@ -347,7 +350,7 @@ Incluye:
 2. El comando exacto y su salida completa (stdout y stderr).
 3. `soit doctor -o json`.
 4. `soit config show -o json` (revisa que no haya secretos sin redactar).
-5. `soit stack ps -o json`.
+5. `soit infra ps -o json` y `soit stack ps -o json`.
 6. Logs relevantes: `soit stack logs <stack> --follow=false --tail 300`.
 7. Qué esperabas que pasara y qué pasó.
 

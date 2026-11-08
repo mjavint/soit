@@ -117,6 +117,19 @@ func newLayout(root string) Layout {
 	}
 }
 
+// LayoutFor returns the layout for root without requiring it to be
+// initialized. It is used by 'soit infra init' to bootstrap a new tree.
+func LayoutFor(root string) (Layout, error) {
+	if root == "" {
+		root = "."
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return Layout{}, err
+	}
+	return newLayout(abs), nil
+}
+
 // EnsureStateDirs creates the tool state directories (0700) if needed.
 func (l Layout) EnsureStateDirs() error {
 	for _, dir := range []string{l.StateDir, l.BackupDir, l.TmpDir, l.LogsDir, l.SecretsDir} {
@@ -125,6 +138,28 @@ func (l Layout) EnsureStateDirs() error {
 		}
 	}
 	return nil
+}
+
+// EnsureInfraDirs creates the minimal directories for a new infrastructure.
+func (l Layout) EnsureInfraDirs() error {
+	dirs := []string{
+		l.Root,
+		l.StacksDir,
+		l.NginxDir,
+		l.NginxConfDir,
+		l.DisabledDir,
+		l.CertbotDir,
+		l.CertbotConfDir,
+		l.CertbotWWWDir,
+		filepath.Join(l.CertbotWWWDir, ".well-known", "acme-challenge"),
+		filepath.Join(l.Root, "dbs"),
+	}
+	for _, dir := range dirs {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	return l.EnsureStateDirs()
 }
 
 type Stack struct {

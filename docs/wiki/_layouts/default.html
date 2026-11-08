@@ -8,46 +8,40 @@
   <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Saltar al contenido</a>
   <header class="site-header">
     <a class="brand" href="{{ '/' | relative_url }}">SOIT Wiki</a>
-    <nav class="topnav" aria-label="Wiki">
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav">Temas principales</button>
+    <nav class="topnav" id="main-nav" aria-label="Wiki">
       <a href="{{ '/Home.html' | relative_url }}">Inicio</a>
       <a href="{{ '/Referencia-de-Comandos.html' | relative_url }}">Comandos</a>
+      <a href="{{ '/Infraestructura.html' | relative_url }}">Infraestructura</a>
+      <a href="{{ '/Backups.html' | relative_url }}">Backups</a>
       <a href="{{ '/Operacion-y-Runbook.html' | relative_url }}">Runbook</a>
       <a href="{{ '/Troubleshooting.html' | relative_url }}">Troubleshooting</a>
     </nav>
   </header>
 
-  <div class="layout">
-    <aside class="sidebar">
-      <h2>SOIT</h2>
-      <ul>
-        <li><a href="{{ '/Home.html' | relative_url }}">Inicio</a></li>
-        <li><a href="{{ '/Instalacion-y-Primeros-Pasos.html' | relative_url }}">Instalación y primeros pasos</a></li>
-        <li><a href="{{ '/Configuracion.html' | relative_url }}">Configuración</a></li>
-        <li><a href="{{ '/Referencia-de-Comandos.html' | relative_url }}">Referencia de comandos</a></li>
-        <li><a href="{{ '/Instancias-Odoo.html' | relative_url }}">Instancias Odoo</a></li>
-        <li><a href="{{ '/Stacks-y-Servicios.html' | relative_url }}">Stacks y servicios</a></li>
-        <li><a href="{{ '/Bases-de-Datos-y-Restore.html' | relative_url }}">Bases de datos y restore</a></li>
-        <li><a href="{{ '/TLS-y-Certificados.html' | relative_url }}">TLS y certificados</a></li>
-        <li><a href="{{ '/Operacion-y-Runbook.html' | relative_url }}">Operación y runbook</a></li>
-        <li><a href="{{ '/Troubleshooting.html' | relative_url }}">Troubleshooting</a></li>
-        <li><a href="{{ '/Arquitectura.html' | relative_url }}">Arquitectura</a></li>
-        <li><a href="{{ '/CI-y-Releases.html' | relative_url }}">CI y releases</a></li>
-        <li><a href="{{ '/Preguntas-Frecuentes.html' | relative_url }}">Preguntas frecuentes</a></li>
-        <li><a href="{{ '/Migracion-y-Alias.html' | relative_url }}">Migración y alias</a></li>
-        <li><a href="{{ '/Novedades.html' | relative_url }}">Novedades</a></li>
-      </ul>
-    </aside>
+  <div class="docs-layout">
+    {% include sidebar.html %}
 
-    <main class="content">
+    <main id="main-content" class="content">
+      {% include breadcrumbs.html %}
       {{ content }}
+      {% include prev-next.html %}
     </main>
+
+    {% include toc.html %}
   </div>
 
   <footer class="site-footer">
     <span>SOIT — Secure Odoo Infra Tools</span>
-    <a href="https://github.com/mjavint/soit">Repositorio</a>
+    <span>
+      <a href="https://github.com/mjavint/soit">Repositorio</a>
+      ·
+      <a href="https://github.com/mjavint/soit/blob/main/docs/wiki/{{ page.name }}">Editar en GitHub</a>
+    </span>
   </footer>
+  <script src="{{ '/assets/app.js' | relative_url }}" defer></script>
 </body>
 </html>

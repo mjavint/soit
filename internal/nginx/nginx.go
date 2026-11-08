@@ -49,7 +49,7 @@ func (m *Manager) EnsureRunning(ctx context.Context) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("nginx is not running: run 'soit stack up' or 'soit stack start' first")
+	return fmt.Errorf("nginx is not running: run 'soit infra up' or 'soit infra start' first")
 }
 
 // Test runs nginx -t inside the container.

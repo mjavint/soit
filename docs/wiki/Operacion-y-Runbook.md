@@ -149,7 +149,7 @@ Si un certificado no se renueva:
 2. `dig +short <domain>`
 3. `curl -I http://<domain>/.well-known/acme-challenge/<token>` (si tienes un
    token de prueba)
-4. `soit stack logs infra --follow=false --tail 200`
+4. `soit infra logs --follow=false --tail 200`
 5. `soit cert renew <domain> --staging` para validar sin rate limit.
 
 ## Incidentes
@@ -177,7 +177,7 @@ Si el fallo es de inicialización o de configuración, revisa
 
 ```bash
 soit service list
-soit stack logs infra --follow=false --tail 200
+soit infra logs --follow=false --tail 200
 soit cert list
 soit cert reload
 ```
@@ -188,9 +188,9 @@ sitio puede quedar deshabilitado; revisa `nginx/conf.d/.disabled/`.
 ### Base de datos no conecta
 
 ```bash
-soit stack ps
+soit infra ps
 soit config show
-soit stack logs infra --follow=false --tail 200
+soit infra logs --follow=false --tail 200
 ```
 
 Comprueba `POSTGRES_USER`, `POSTGRES_PASSWORD`, que el contenedor `db` esté
