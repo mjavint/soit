@@ -31,6 +31,11 @@ jobs:
         with:
           source: ./docs/wiki
           destination: ./_site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build search index
+        run: npx --yes pagefind@1.6.0 --site _site
       - uses: actions/upload-pages-artifact@v3
       - id: deployment
         uses: actions/deploy-pages@v4

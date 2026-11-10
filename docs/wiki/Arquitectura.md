@@ -1,5 +1,9 @@
 # Arquitectura
 
+> **Para quién es esta página:** lectores que quieren entender cómo está
+> construido SOIT y por qué aplica cambios de forma convergente. Si solo
+> necesitas operar, usa [Guía de uso](Guia-de-uso).
+
 SOIT es un binario Go único que envuelve Docker Compose, PostgreSQL, nginx y
 certbot. No es un daemon: cada invocación es un proceso que inspecciona el
 estado, planea y aplica diferencias.

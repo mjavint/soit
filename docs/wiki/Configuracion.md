@@ -10,6 +10,41 @@ El `.env` se lee sin ejecutar shell: solo se aceptan líneas `CLAVE=valor`,
 comentarios `#` y valores entre comillas simples o dobles. Las claves
 desconocidas se muestran en `soit config show` pero no se usan.
 
+## Configuración mínima paso a paso
+
+### 1. Crea la raíz
+
+```bash
+soit infra init ./odoo-infra
+cd ./odoo-infra
+```
+
+### 2. Edita `.env`
+
+Como mínimo, define `POSTGRES_PASSWORD` y `ACME_EMAIL`:
+
+```dotenv
+POSTGRES_PASSWORD=una-contraseña-larga
+ACME_EMAIL=ops@example.com
+```
+
+### 3. Valida
+
+```bash
+soit config validate
+soit doctor
+```
+
+### 4. Revisa la configuración efectiva
+
+```bash
+soit config show
+soit config show -o json
+```
+
+`config show` redacta secretos y muestra de dónde sale cada valor. Si un flag
+y una variable de ambiente discrepan, gana el flag.
+
 ## Claves del `.env`
 
 | Clave | Default | Obligatoria | Uso |
@@ -203,6 +238,6 @@ CI, exporta solo las variables necesarias.
 
 ## Ver también
 
-- [Instalación y primeros pasos](Instalacion-y-Primeros-Pasos)
+- [Primeros pasos](Instalacion-y-Primeros-Pasos)
 - [Referencia de comandos](Referencia-de-Comandos)
 - [Troubleshooting](Troubleshooting)

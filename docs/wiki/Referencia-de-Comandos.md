@@ -1,7 +1,8 @@
 # Referencia de comandos
 
-Esta página es un mapa del árbol de comandos. La sintaxis exacta y los flags
-de la versión instalada siempre están en:
+Esta página es un mapa para consultar el árbol de comandos. Si buscas un
+flujo guiado, empieza por [Guía de uso](Guia-de-uso). La sintaxis exacta y
+los flags de la versión instalada siempre están en:
 
 ```bash
 soit --help

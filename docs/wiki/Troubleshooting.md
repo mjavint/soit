@@ -1,8 +1,12 @@
 # Troubleshooting
 
-Esta página asume que ya leíste [Instalación y primeros pasos](Instalacion-y-Primeros-Pasos)
+Esta página asume que ya leíste [Primeros pasos](Instalacion-y-Primeros-Pasos)
 y que SOIT encuentra la raíz de infraestructura. Si no la encuentra, empieza
 por la sección [La raíz no se encuentra](#la-raíz-no-se-encuentra).
+
+Cada sección sigue el mismo patrón: **síntoma → diagnóstico → solución →
+verificación**. Empieza por el [kit de diagnóstico](#kit-de-diagnóstico) y no
+cambies nada hasta tener evidencia.
 
 ## Kit de diagnóstico
 
@@ -148,6 +152,42 @@ Opciones:
 soit --public-ip 203.0.113.10 instance create ...
 soit instance create ... --skip-dns
 soit instance create ... --allow-dns-mismatch
+```
+
+## La base de datos no responde
+
+Síntomas habituales:
+
+```text
+connection refused
+could not connect to server
+password authentication failed for user "odoo"
+database "<name>" does not exist
+```
+
+Diagnóstico:
+
+```bash
+soit infra ps
+soit infra health --check
+soit config show
+soit infra logs --follow=false --tail 300
+```
+
+Solución según la causa:
+
+| Señal | Causa | Solución |
+| --- | --- | --- |
+| `connection refused` | El contenedor `db` no está corriendo o no está healthy. | `soit infra up`; revisa `soit infra ps`. |
+| `password authentication failed` | `POSTGRES_PASSWORD` no coincide con el volumen existente. | Corrige `.env` o rota la contraseña con un procedimiento probado; `soit config show`. |
+| `database ... does not exist` | La BD no se creó o el nombre es distinto. | `soit db list`; `soit db create <name>` o usa el nombre correcto. |
+| `too many connections` | Conexiones agotadas. | Revisa `pg_stat_activity`; reinicia el stack con cuidado. |
+
+Verificación:
+
+```bash
+soit db list
+soit stack health --wait --check
 ```
 
 ## La infraestructura no está corriendo

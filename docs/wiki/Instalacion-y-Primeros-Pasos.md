@@ -1,54 +1,38 @@
-# Instalación y primeros pasos
+# Primeros pasos
 
-## Requisitos
+> **Resultado:** al terminar tendrás SOIT instalado, una infraestructura con
+> PostgreSQL, nginx y certbot, y una instancia Odoo healthy con TLS.
+>
+> **Tiempo estimado:** 10–15 minutos. **Riesgo:** medio; vas a crear
+> contenedores, una base de datos y un certificado.
 
-| Componente | Requisito |
+## Antes de empezar
+
+| Necesitas | Detalle |
 | --- | --- |
-| SO | Linux o macOS (`amd64` / `arm64`). Windows no está soportado en releases. |
-| Go | 1.27.3 o superior para compilar desde fuente. |
-| Docker | Docker Engine/Desktop con el plugin `docker compose`. |
-| Infraestructura | Una raíz con `docker-compose.infra.yml` y, opcionalmente, `stacks/`. |
-| Red | Puertos 80/443 si vas a emitir certificados con HTTP-01. |
+| Sistema operativo | Linux o macOS (`amd64` o `arm64`). Windows no está soportado. |
+| Docker | Docker Engine o Docker Desktop con el plugin `docker compose`. |
+| Dominio | Un FQDN que apunte al servidor, por ejemplo `odoo18.example.com`. |
+| Puertos | `80` y `443` libres si vas a emitir un certificado con HTTP-01. |
+| Acceso | Permisos para crear directorios y ejecutar Docker. |
 
-No hacen falta `dig`, `date -d`, `xargs -r`, `tac` ni `rsync`: SOIT resuelve
-DNS, fechas y copias con Go y con las APIs de Docker/PostgreSQL.
-
-## Instalar el binario
-
-### Desde fuente
+Comprueba lo básico:
 
 ```bash
-git clone https://github.com/mjavint/soit.git
-cd soit
-
-make build          # ./bin/soit
-make install        # instala en $GOBIN (normalmente ~/go/bin)
-
-./bin/soit install  # copia el binario a un directorio del PATH
+docker --version
+docker compose version
 ```
 
-`soit install` no usa red ni `sudo`. Como root prefiere `/usr/local/bin` si es
-escribible; como usuario normal prefiere `~/.local/bin` o `~/bin` si ya están
-en `PATH`. Si el directorio no está en `PATH`, imprime la línea exacta
-`export PATH=...`. Usa `--dir` para elegir otro destino:
+Si `docker compose version` falla, instala el plugin de Compose antes de
+continuar.
 
-```bash
-soit install --dir ~/.local/bin
-sudo soit install --dir /usr/local/bin
-```
+## Paso 1 — Instala el binario
 
-También puedes compilar directamente:
+Elige una de las dos rutas.
 
-```bash
-go build -trimpath -o ./bin/soit ./cmd/soit
-```
+### Opción A: desde un release
 
-La versión, el commit y la fecha se inyectan con `-ldflags` en `make build`.
-Si compilas a mano sin esos flags, `soit --version` mostrará `dev`.
-
-### Desde un release
-
-Descarga el archivo correspondiente a tu plataforma desde
+Descarga el archivo de tu plataforma desde
 [GitHub Releases](https://github.com/mjavint/soit/releases):
 
 ```text
@@ -59,21 +43,211 @@ soit_<version>_darwin_arm64.tar.gz
 checksums.txt
 ```
 
-Verifica el checksum y coloca el binario en tu `PATH`:
+Verifica el checksum, extrae el binario y cópialo a un directorio del `PATH`:
 
 ```bash
 sha256sum -c checksums.txt --ignore-missing
-tar -xzf soit_*_darwin_arm64.tar.gz
+tar -xzf soit_<version>_darwin_arm64.tar.gz
 sudo install -m 0755 soit /usr/local/bin/soit
 ```
 
-En macOS puedes usar `shasum -a 256` en lugar de `sha256sum`.
+En macOS puedes usar `shasum -a 256 -c checksums.txt --ignore-missing` en
+lugar de `sha256sum`.
 
-No hay instalador `curl | sh`: descarga el archivo, verifica el checksum y
-coloca el binario manualmente, o usa `soit install` desde un binario ya
-existente.
+### Opción B: desde fuente
 
-## Actualizar el binario
+```bash
+git clone https://github.com/mjavint/soit.git
+cd soit
+
+make build          # genera ./bin/soit
+./bin/soit install  # copia el binario a un directorio del PATH
+```
+
+`soit install` no usa red ni `sudo`. Como root prefiere `/usr/local/bin` si es
+escribible; como usuario normal prefiere `~/.local/bin` o `~/bin` si ya están
+en `PATH`. Si el directorio elegido no está en `PATH`, imprime la línea exacta
+que debes exportar.
+
+También puedes elegir el destino:
+
+```bash
+soit install --dir ~/.local/bin
+sudo soit install --dir /usr/local/bin
+```
+
+### Verifica la instalación
+
+```bash
+soit version
+```
+
+Salida esperada, con tus propios valores:
+
+```text
+soit 1.0.0
+commit:   abc123...
+built:    2026-11-10T13:11:41Z
+go:       go1.27.3
+platform: darwin/arm64
+```
+
+Si el binario se compiló a mano sin `-ldflags`, la versión puede mostrar
+`dev`; es normal. Para una release instalada debe mostrar la versión real.
+
+> **Nota:** no hay instalador `curl | sh`. La descarga, verificación de
+> checksum y colocación del binario son pasos explícitos.
+
+## Paso 2 — Crea la raíz de infraestructura
+
+La raíz es el directorio donde viven el compose de infraestructura, el `.env`
+y los stacks.
+
+```bash
+soit infra init ./odoo-infra
+cd ./odoo-infra
+```
+
+La estructura mínima queda así:
+
+```text
+odoo-infra/
+├── docker-compose.infra.yml
+├── .env
+├── .env.example
+├── .gitignore
+├── stacks/
+├── nginx/
+├── certbot/
+└── .soit/
+```
+
+Comprueba que SOIT encuentra la raíz y que Docker responde:
+
+```bash
+soit doctor
+```
+
+`soit doctor` es de solo lectura. Revisa Docker/Compose, permisos de la raíz,
+el `.env`, la red compartida, los servicios de infraestructura, certificados,
+el timer de renovación, imágenes `:latest` sin pin y secretos en claro. Con
+`--strict`, los avisos hacen que salga con código `3`.
+
+Si el comando falla, revisa [Troubleshooting](Troubleshooting) antes de
+continuar.
+
+## Paso 3 — Configura el `.env`
+
+Abre `.env` y revisa, como mínimo:
+
+```dotenv
+PROJECT_NAME=odoo-infra
+POSTGRES_USER=odoo
+POSTGRES_PASSWORD=cambia-esto
+PG_VERSION=16
+ACME_EMAIL=ops@example.com
+```
+
+- `POSTGRES_PASSWORD` es obligatoria.
+- `ACME_EMAIL` también puede llamarse `EMAIL` por compatibilidad.
+- La versión de Odoo **no** va aquí: se pasa por instancia con
+  `--odoo-version`.
+
+Valida la configuración y revisa la configuración efectiva con secretos
+redactados:
+
+```bash
+soit config validate
+soit config show
+```
+
+La precedencia es: **flags > variables de ambiente > `.env` > defaults**.
+
+## Paso 4 — Arranca la infraestructura
+
+```bash
+soit infra up
+```
+
+Este comando arranca PostgreSQL, nginx y certbot. Después verifica:
+
+```bash
+soit infra ps
+soit infra health --check
+```
+
+`infra health --check` devuelve código `3` si detecta deriva o un servicio no
+sano. Si algo falla:
+
+```bash
+soit infra logs --follow=false --tail 200
+```
+
+## Paso 5 — Crea la primera instancia Odoo
+
+Antes de crear la instancia, el dominio debe resolver al servidor:
+
+```bash
+dig +short odoo18.example.com
+```
+
+Si no tienes `dig`, usa `nslookup` o comprueba el DNS desde tu proveedor. Para
+staging sin DNS ni TLS, usa `--skip-dns --skip-tls` y salta esta comprobación.
+
+Crea la instancia:
+
+```bash
+soit instance create odoo18.example.com --odoo-version 18.0
+```
+
+El comando converge, en orden:
+
+1. DNS y comprobaciones previas.
+2. Infraestructura corriendo.
+3. Stack, `docker-compose.yml`, `odoo.conf`, `data/` y `addons/`.
+4. Base de datos PostgreSQL.
+5. Certificado TLS y sitio nginx.
+6. `--init=base` solo si la base está vacía.
+7. `docker compose up -d --wait`.
+8. Timer de renovación y verificación de `/web/health`.
+
+El nombre del stack se deriva del primer label del dominio:
+`odoo18.example.com` → stack `odoo18`. Los guiones se convierten en guiones
+bajos (`odoo-18.example.com` → `odoo_18`).
+
+### Variantes útiles
+
+```bash
+# Ver el plan sin mutar nada
+soit --dry-run instance create odoo18.example.com --odoo-version 18.0
+
+# Staging privado: sin DNS ni TLS
+soit instance create staging.example.com \
+  --odoo-version 18.0 --skip-dns --skip-tls
+
+# Nombre de stack, base de datos y workers explícitos
+soit instance create odoo18.example.com \
+  --odoo-version 18.0 --stack odoo18 --db ydr_prod --workers 8
+
+# No inicializar la base: se restaurará un dump después
+soit instance create demo.example.com \
+  --odoo-version 17.0 --skip-init --skip-dns --skip-tls
+```
+
+## Paso 6 — Verifica
+
+```bash
+soit instance list
+soit instance status odoo18
+soit stack health --wait --check
+curl -I https://odoo18.example.com
+```
+
+Deberías ver el stack `odoo18`, el contenedor Odoo healthy y una respuesta
+HTTP del dominio. Si `curl` devuelve `502`, revisa
+[Troubleshooting: Odoo 20 devuelve 502](Troubleshooting#odoo-20-devuelve-502-o-no-acepta-conexiones).
+
+## Actualizar SOIT
 
 `soit upgrade` actualiza **solo el binario** desde GitHub Releases. No
 confundirlo con `soit update`, que actualiza las imágenes Docker de la
@@ -100,164 +274,7 @@ Variables opcionales:
 | `SOIT_UPDATE_REPO` | Repositorio alternativo `owner/name` (default `mjavint/soit`). |
 | `SOIT_UPDATE_API_URL` | API alternativa (GitHub Enterprise o tests). |
 
-## La raíz de infraestructura
-
-SOIT puede generar el `docker-compose.infra.yml` inicial con
-`soit infra init ./odoo-infra`. Si la raíz ya existe, SOIT la descubre, la
-valida y opera sobre ella.
-
-La raíz se busca en este orden:
-
-1. `--root <ruta>`.
-2. La variable `SOIT_ROOT`.
-3. El directorio actual y todos sus padres.
-4. Un subdirectorio `odoo-infra/` mientras se sube por el árbol.
-
-```bash
-cd odoo-infra && soit doctor
-cd .. && soit doctor                         # también encuentra odoo-infra/
-soit --root /srv/odoo-infra doctor
-SOIT_ROOT=/srv/odoo-infra soit doctor
-```
-
-La raíz debe contener `docker-compose.infra.yml`. A partir de ahí SOIT usa esta
-estructura:
-
-```text
-odoo-infra/
-├── docker-compose.infra.yml
-├── .env                     # generado por `soit infra init` (0600)
-├── .env.example
-├── .gitignore
-├── stacks/
-│   ├── .order
-│   └── <stack>/
-│       ├── docker-compose.yml
-│       ├── odoo.conf
-│       ├── data/            # filestore y datos persistentes
-│       └── addons/
-├── nginx/
-│   ├── conf.d/
-│   │   └── .disabled/
-│   └── conf.d/.htpasswd
-├── certbot/
-│   ├── conf/
-│   └── www/
-└── .soit/                   # estado interno de SOIT
-    ├── backups/
-    ├── logs/
-    ├── secrets/
-    ├── tmp/
-    └── soit.lock
-```
-
-`.soit/` se crea con permisos `0700`. Los backups de archivos gestionados se
-guardan en `.soit/backups/` y los logs de restore en `.soit/logs/`.
-
-## Configurar el `.env`
-
-Antes de arrancar nada, revisa el `.env` de la raíz. Las claves que SOIT
-realmente usa son:
-
-```dotenv
-PROJECT_NAME=odoo-infra
-POSTGRES_USER=odoo
-POSTGRES_PASSWORD=cambia-esto
-PG_VERSION=16
-ACME_EMAIL=ops@example.com
-```
-
-`POSTGRES_PASSWORD` es obligatoria. `ACME_EMAIL` puede llamarse `EMAIL` por
-compatibilidad. La versión de Odoo **no** va aquí: se pasa por instancia con
-`--odoo-version`.
-
-Puedes usar un archivo alternativo:
-
-```bash
-soit --env-file .env.staging config show
-```
-
-La precedencia es: **flags > variables de ambiente > `.env` > defaults**.
-`soit config show` redacta secretos y `soit config validate` comprueba los
-requeridos.
-
-## Primer diagnóstico
-
-```bash
-soit --version
-soit doctor
-soit config validate
-```
-
-`soit doctor` es de solo lectura. Comprueba Docker/Compose, permisos de la
-raíz y del `.env`, la red compartida, servicios de infra, certificados, el
-timer de renovación, imágenes `:latest` sin pin y secretos en claro. Con
-`--strict`, los avisos hacen que salga con código 3.
-
-Si algo falla, revisa [Troubleshooting](Troubleshooting) antes de seguir.
-
-## Primera infraestructura desde cero
-
-El orden recomendado es:
-
-```bash
-# 1. Si partes de cero, crea el árbol (no necesita Docker)
-soit infra init ./odoo-infra
-cd ./odoo-infra
-
-# 2. Diagnóstico
-soit doctor
-soit config validate
-
-# 3. Arrancar db, nginx, certbot y demás servicios de infra
-soit infra up
-
-# 4. Crear la primera instancia Odoo 18
-soit instance create odoo18.example.com --odoo-version 18.0
-
-# 5. Verificar
-soit instance list
-soit instance status odoo18
-soit stack health --wait --check
-curl -I https://odoo18.example.com
-```
-
-`instance create` deriva el nombre del stack del primer label del dominio:
-`odoo18.example.com` → stack `odoo18`. Los guiones se convierten en guiones
-bajos (`odoo-18.example.com` → `odoo_18`). Puedes ver el nombre exacto en la
-salida del comando o con `soit instance list`.
-
-### Variantes útiles
-
-```bash
-# Plan sin mutar nada
-soit --dry-run instance create odoo18.example.com --odoo-version 18.0
-
-# Staging privado: sin DNS ni TLS, solo stack + base de datos
-soit instance create staging.example.com \
-  --odoo-version 18.0 --skip-dns --skip-tls
-
-# Nombre de stack, base de datos y workers explícitos
-soit instance create odoo18.example.com \
-  --odoo-version 18.0 --stack odoo18 --db ydr_prod --workers 8
-
-# No inicializar la base: se restaurará un dump después
-soit instance create demo.example.com \
-  --odoo-version 17.0 --skip-init --skip-dns --skip-tls
-```
-
-## Siguientes pasos
-
-- [Configuración](Configuracion): flags globales, secretos, JSON y códigos de
-  salida.
-- [Instancias Odoo](Instancias-Odoo): qué hace exactamente `instance create`,
-  inicialización y diagnóstico.
-- [Bases de datos y restore](Bases-de-Datos-y-Restore): restaurar un backup
-  Odoo en una instancia recién creada.
-- [TLS y certificados](TLS-y-Certificados): emisión, renovación y timer.
-- [Operación y runbook](Operacion-y-Runbook): rutinas de producción.
-
-## Completions del shell
+## Autocompletado del shell
 
 ```bash
 # Bash
@@ -272,3 +289,11 @@ soit completion fish > ~/.config/fish/completions/soit.fish
 
 `soit completion` es el único comando que acepta `-o plain` además de la tabla
 por defecto.
+
+## Siguiente paso
+
+- [Instancias Odoo](Instancias-Odoo): flags, inicialización y diagnóstico.
+- [Infraestructura](Infraestructura): ciclo de vida y actualización de imágenes.
+- [Bases de datos y restore](Bases-de-Datos-y-Restore): restaurar un backup.
+- [TLS y certificados](TLS-y-Certificados): emisión, renovación y timer.
+- [Operación y runbook](Operacion-y-Runbook): rutinas de producción.

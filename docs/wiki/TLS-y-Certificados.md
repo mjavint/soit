@@ -1,5 +1,11 @@
 # TLS y certificados
 
+> **Resultado:** un certificado válido emitido, nginx sirviendo HTTPS y un
+> timer que recarga nginx cuando certbot renueva.
+>
+> **Tiempo estimado:** 5–10 minutos. **Riesgo:** medio; depende de DNS,
+> puertos y rate limits de Let's Encrypt.
+
 SOIT gestiona certificados con **certbot** dentro del contenedor de
 infraestructura y nginx como terminador TLS. La validación es HTTP-01 por el
 puerto 80.
@@ -21,7 +27,22 @@ soit cert reload-if-changed
 Ese comando compara los `mtime` de los certificados con
 `.soit/cert-reload.json` y recarga nginx solo si hubo una renovación real.
 
-## Listar y comprobar
+## Antes de empezar
+
+| Necesitas | Detalle |
+| --- | --- |
+| DNS | El dominio debe resolver a la IP pública del servidor. |
+| Puertos | `80` y `443` abiertos y sin otro proxy delante. |
+| Email | `ACME_EMAIL` en `.env` o `--email` en el comando. |
+| Infra | `soit infra up` y nginx healthy. |
+
+```bash
+dig +short odoo18.example.com
+soit infra ps
+soit infra health --check
+```
+
+## Paso 1 — Lista y comprueba
 
 ```bash
 soit cert list
@@ -31,14 +52,14 @@ soit cert list -o json
 ```
 
 `list` muestra `name|domains|days|expires|issuer`. `status --check` devuelve
-código 3 si algún certificado vence en 30 días o menos; es el comando para
+código `3` si algún certificado vence en 30 días o menos; es el comando para
 cron/CI.
 
 ```bash
 soit cert status --check || echo "renovar certificados"
 ```
 
-## Emitir
+## Paso 2 — Emite un certificado
 
 ```bash
 soit cert issue <domain> [flags]
@@ -83,7 +104,7 @@ SOIT hace una sonda HTTP-01 antes de invocar certbot para fallar rápido si el
 puerto 80 no es alcanzable. `--skip-challenge` omite esa sonda; úsalo solo si
 ya verificaste manualmente que el reto funciona.
 
-## Renovar
+## Paso 3 — Renueva
 
 ```bash
 soit cert renew [domain] [flags]
@@ -113,7 +134,7 @@ soit --dry-run cert renew          # plan global: no ejecuta certbot
 
 Para probar una emisión completa sin rate limit, usa `--staging` en `issue`.
 
-## Recargar nginx
+## Paso 4 — Recarga nginx
 
 ```bash
 soit cert reload
@@ -128,7 +149,7 @@ soit cert reload-if-changed -q -v
 
 El estado se guarda en `.soit/cert-reload.json`.
 
-## Timer del host
+## Paso 5 — Instala el timer
 
 ```bash
 sudo soit cert install-timer

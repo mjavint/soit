@@ -1,5 +1,11 @@
 # Instancias Odoo
 
+> **Resultado:** una instancia Odoo con stack, base de datos, TLS, nginx y
+> contenedor healthy, verificada de principio a fin.
+>
+> **Tiempo estimado:** 5–10 minutos. **Riesgo:** medio; crea contenedores,
+> base de datos y certificado.
+
 Una **instancia** en SOIT es la combinación de:
 
 - un stack Docker (`stacks/<stack>/docker-compose.yml`),
@@ -11,40 +17,38 @@ Una **instancia** en SOIT es la combinación de:
 - y el estado de salud del contenedor Odoo.
 
 `soit instance create` converge todo eso. No es un instalador de un solo uso:
-se puede ejecutar de nuevo con los mismos argumentos y no duplica ni
+puedes ejecutarlo de nuevo con los mismos argumentos y no duplica ni
 reinicializa nada.
 
-## Crear una instancia
+## Antes de empezar
+
+| Necesitas | Detalle |
+| --- | --- |
+| Infraestructura | `soit infra up` debe estar corriendo. |
+| DNS | El dominio debe resolver al servidor (salvo `--skip-dns`). |
+| Versión de Odoo | `--odoo-version 17.0`, `18.0`, `19.0` o `20.0`. |
+| Email TLS | `--email` o `ACME_EMAIL` en el `.env`. |
+| Puertos | `80` y `443` libres para HTTP-01. |
+
+Comprueba el estado antes de crear:
 
 ```bash
-soit instance create <domain> --odoo-version <version> [flags]
+soit infra ps
+soit infra health --check
 ```
 
-`<domain>` debe ser un FQDN en minúsculas (`odoo18.example.com`) y
-`--odoo-version` es obligatorio. La versión es **por instancia**: no está en
-el `.env` y termina en el `image: odoo:<version>` del compose del stack.
+## Paso 1 — Planifica
+
+Empieza con un plan sin mutar nada:
 
 ```bash
-# Producción
-soit instance create odoo18.example.com --odoo-version 18.0
-
-# Plan sin mutar
 soit --dry-run instance create odoo18.example.com --odoo-version 18.0
-
-# Staging privado, sin DNS ni TLS
-soit instance create staging.example.com \
-  --odoo-version 18.0 --skip-dns --skip-tls
-
-# Nombre de stack, BD y workers explícitos
-soit instance create odoo18.example.com \
-  --odoo-version 18.0 --stack odoo18 --db ydr_prod --workers 8
-
-# Para restaurar un dump después
-soit instance create demo.example.com \
-  --odoo-version 17.0 --skip-init --skip-dns --skip-tls
 ```
 
-## Nombres derivados
+Revisa el stack, la base de datos, el certificado y el vhost que va a crear.
+Si el dominio no resuelve todavía, usa `--skip-dns` solo en staging.
+
+### Nombres derivados
 
 | Valor | Default | Ejemplo |
 | --- | --- | --- |
@@ -57,31 +61,58 @@ Los guiones del primer label se convierten en guiones bajos:
 `odoo-18.example.com` → stack `odoo_18`. Puedes desacoplar todo con `--stack`
 y `--db`.
 
-## Flujo de `instance create`
+## Paso 2 — Crea la instancia
 
-```text
-1. Validar dominio y --odoo-version
-2. Verificar DNS (salvo --skip-dns)
-3. Exigir que db y nginx estén corriendo
-4. Crear stacks/<stack>/ (compose, odoo.conf, addons/, data/ + data/filestore|data/sessions|data/addons, owned by Odoo UID/GID when root)
-5. Crear la BD solo si falta
-6. Emitir/reutilizar certificado y escribir el vhost TLS
-7. Ejecutar odoo --init=base solo si la BD está vacía
-8. docker compose up -d --wait
-9. Instalar el timer de renovación (salvo --no-timer)
-10. Verificar /web/health
+```bash
+soit instance create odoo18.example.com --odoo-version 18.0
 ```
+
+El comando converge, en orden:
+
+1. Valida dominio y `--odoo-version`.
+2. Verifica DNS (salvo `--skip-dns`).
+3. Exige que `db` y `nginx` estén corriendo.
+4. Crea `stacks/<stack>/` con compose, `odoo.conf`, `addons/` y `data/`.
+5. Crea la base de datos solo si falta.
+6. Emite o reutiliza el certificado y escribe el vhost TLS.
+7. Ejecuta `odoo --init=base` solo si la base está vacía.
+8. Ejecuta `docker compose up -d --wait`.
+9. Instala el timer de renovación (salvo `--no-timer`).
+10. Verifica `/web/health`.
 
 Cada paso es idempotente:
 
 - Si el stack existe, no se sobrescribe el compose sin `--force`.
 - Si el `odoo.conf` existe, solo se convergen `db_name`, el `logfile` legacy
-  y un `http_interface` faltante; se conservan comentarios y ajustes del
-  usuario.
-- Si la BD ya tiene tablas, no se ejecuta `--init=base`.
+  y un `http_interface` faltante; se conservan comentarios y ajustes.
+- Si la base ya tiene tablas, no se ejecuta `--init=base`.
 - Si el certificado cubre el dominio y tiene más de 30 días, se reutiliza.
 - Si nginx ya tiene el vhost correcto, no se reescribe ni se recarga.
 - Si el contenedor ya está healthy, `up --wait` no cambia nada.
+
+## Paso 3 — Verifica
+
+```bash
+soit instance status odoo18
+soit instance list
+soit stack health --wait --check
+curl -I https://odoo18.example.com
+```
+
+Columnas habituales de `status`:
+
+| Columna | Significado |
+| --- | --- |
+| `stack` | Nombre del stack. |
+| `domain` | Dominio del vhost. |
+| `odoo` | Versión inferida del `image:` del compose. |
+| `database` | `db_name` de `odoo.conf`. |
+| `tables` | Número de tablas de la base de datos. |
+| `cert` | Días restantes del certificado. |
+| `health` | Estado de salud del contenedor. |
+
+`status` sin argumento muestra todas; `list` es el resumen equivalente.
+`instance list -o json` es útil para scripts.
 
 ## Flags de `instance create`
 
@@ -89,13 +120,13 @@ Cada paso es idempotente:
 | --- | --- | --- |
 | `--odoo-version string` | — (**requerido**) | Tag `odoo:<ver>` de la instancia. |
 | `--email string` | `ACME_EMAIL` | Email Let's Encrypt para este dominio. |
-| `--stack string` | primera etiqueta | Directorio `stacks/<name>` y nombre del proyecto Compose. |
+| `--stack string` | primera etiqueta | Directorio `stacks/<name>` y proyecto Compose. |
 | `--db string` | nombre del stack | Base de datos PostgreSQL. |
 | `--skip-dns` | `false` | No verifica que el DNS apunte a este servidor. |
-| `--allow-dns-mismatch` | `false` | Avisa en vez de fallar si el DNS no coincide (CDN/proxy). |
+| `--allow-dns-mismatch` | `false` | Avisa en vez de fallar si el DNS no coincide. |
 | `--skip-tls` | `false` | No crea certificado ni vhost TLS; usa `http://`. |
 | `--skip-challenge` | `false` | No prueba el reto HTTP-01 antes de pedir el certificado. |
-| `--skip-init` | `false` | No ejecuta `--init=base` aunque la BD esté vacía. |
+| `--skip-init` | `false` | No ejecuta `--init=base` aunque la base esté vacía. |
 | `--no-timer` | `false` | No instala el cron de recarga de nginx. |
 | `--timer-every int` | `15` | Minutos entre chequeos del timer. |
 | `--admin-passwd string` | `SOIT_ODOO_ADMIN_PASSWD` o generado | `admin_passwd` de Odoo. |
@@ -114,7 +145,64 @@ una contraseña y la guarda en:
 La ruta se muestra en el resultado (`admin_secret` en JSON). Evita pasar la
 contraseña por `argv` en producción: queda visible en `ps` y en el historial.
 
-## Inicialización de Odoo y diagnóstico
+## Escenarios frecuentes
+
+### Staging sin DNS ni TLS
+
+```bash
+soit instance create staging.example.com \
+  --odoo-version 18.0 --skip-dns --skip-tls
+```
+
+La URL del resultado será `http://staging.example.com`. No se emite
+certificado ni se escribe vhost TLS.
+
+### Segunda versión en la misma infraestructura
+
+```bash
+soit instance create odoo17.example.com --odoo-version 17.0
+soit instance create odoo18.example.com --odoo-version 18.0
+soit instance list
+```
+
+Cada stack tiene su propio `image: odoo:<ver>`; no hay una versión global.
+
+### Stack, base de datos y workers explícitos
+
+```bash
+soit instance create odoo18.example.com \
+  --odoo-version 18.0 --stack odoo18 --db ydr_prod --workers 8
+```
+
+### Restaurar un backup
+
+```bash
+# 1. Crear la instancia sin inicializar la base
+soit instance create demo.example.com \
+  --odoo-version 17.0 --skip-init --skip-dns --skip-tls
+
+# 2. Restaurar dump + filestore
+soit db restore dbs/demo.zip --db demo --stack demo
+
+# 3. Verificar
+soit instance status demo
+soit stack logs demo --follow=false --tail 200
+```
+
+Ver [Bases de datos y restore](Bases-de-Datos-y-Restore) para el flujo
+completo y las opciones de `--on-exists`.
+
+### Host lento
+
+```bash
+soit instance create odoo18.example.com \
+  --odoo-version 18.0 --wait-timeout 10m
+```
+
+Si el stack tarda más que el timeout, el error incluye sugerencias para
+inspeccionar logs y validar el compose.
+
+## Inicialización y diagnóstico
 
 SOIT ejecuta la inicialización como un one-shot:
 
@@ -152,7 +240,7 @@ hint: if you are restoring a backup, re-run create with --skip-init and then:
       soit db restore <backup.zip> --db <db> --stack <stack>
 ```
 
-Si detecta un fallo de conexión/autenticación a PostgreSQL, añade:
+Si detecta un fallo de conexión o autenticación a PostgreSQL, añade:
 
 ```text
 hint: verify PostgreSQL is healthy: soit infra ps
@@ -212,76 +300,6 @@ Los stacks gestionados antiguos que todavía tengan
 `/var/log/odoo/odoo.log` migran a `/dev/stdout` la próxima vez que se ejecute
 `instance create`. Si el archivo no es gestionado por SOIT, se respeta.
 
-## Ver estado
-
-```bash
-soit instance status
-soit instance status odoo18
-soit instance list
-soit instance list -o json
-```
-
-Columnas habituales:
-
-| Columna | Significado |
-| --- | --- |
-| `stack` | Nombre del stack. |
-| `domain` | Dominio del vhost. |
-| `odoo` | Versión inferida del `image:` del compose. |
-| `database` | `db_name` de `odoo.conf`. |
-| `tables` | Número de tablas de la BD. |
-| `cert` | Días restantes del certificado. |
-| `health` | Estado de salud del contenedor. |
-
-`status` sin argumento muestra todas; `list` es el resumen equivalente.
-
-## Escenarios frecuentes
-
-### Segunda versión en la misma infraestructura
-
-```bash
-soit instance create odoo17.example.com --odoo-version 17.0
-soit instance create odoo18.example.com --odoo-version 18.0
-soit instance list
-```
-
-Cada stack tiene su propio `image: odoo:<ver>`; no hay una versión global.
-
-### Instancia privada sin TLS
-
-```bash
-soit instance create staging.example.com \
-  --odoo-version 18.0 --skip-dns --skip-tls
-```
-
-La URL del resultado será `http://staging.example.com`. No se emite
-certificado ni se escribe vhost TLS.
-
-### Restaurar un backup
-
-```bash
-# 1. Crear la instancia sin inicializar la BD
-soit instance create demo.example.com \
-  --odoo-version 17.0 --skip-init --skip-dns --skip-tls
-
-# 2. Restaurar dump + filestore
-soit db restore dbs/demo.zip --db demo --stack demo
-
-# 3. Verificar
-soit instance status demo
-soit stack logs demo --follow=false --tail 200
-```
-
-### Host lento
-
-```bash
-soit instance create odoo18.example.com \
-  --odoo-version 18.0 --wait-timeout 10m
-```
-
-Si el stack tarda más que el timeout, el error incluye sugerencias para
-inspeccionar logs y validar el compose.
-
 ## Borrar una instancia
 
 No existe un `soit instance delete`. Una baja completa es una secuencia
@@ -307,8 +325,9 @@ soit stack down --only odoo18
 | DNS no coincide | `dig +short <domain>`; usa `--skip-dns` o `--allow-dns-mismatch` solo si es intencional. |
 | `db` o `nginx` no están corriendo | `soit infra up`. |
 | Fallo de `--init=base` | `soit stack logs <stack> --follow=false --tail 200`; ignora el warning de Courier. |
-| Timeout de salud | Sube `--wait-timeout`; revisa `soit infra ps`, `soit stack ps` y `soit stack logs <stack>`. |
-| Certificado no emitido | Revisa DNS, puerto 80, `ACME_EMAIL`; prueba `--staging`. |
+| Timeout de salud | Sube `--wait-timeout`; revisa `soit infra ps`, `soit stack ps` y logs. |
+| Certificado no emitido | Revisa DNS, puerto 80 y `ACME_EMAIL`. |
 | `odoo.conf` no cambia | Puede ser un archivo no gestionado; revisa el marcador o usa `--force`. |
+| 502 en Odoo 20 | Verifica `http_interface = 0.0.0.0` y reinicia el stack. |
 
 Más casos: [Troubleshooting](Troubleshooting).

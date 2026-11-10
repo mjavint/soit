@@ -1,11 +1,14 @@
 # Preguntas frecuentes
 
+> Si buscas un procedimiento completo, usa la [Guía de uso](Guia-de-uso) o
+> [Primeros pasos](Instalacion-y-Primeros-Pasos). Esta página resuelve dudas
+> puntuales.
+
 ## ¿SOIT crea la infraestructura desde cero?
 
-Sí. SOIT puede crear la raíz con `soit infra init ./odoo-infra`: genera el
-compose de infraestructura, el `.env`, los directorios (`stacks/`, `nginx/`,
-`certbot/`) y `stacks/.order`. Si la raíz ya existe, la descubre, la valida y
-opera sobre ella.
+Sí. `soit infra init ./odoo-infra` genera el compose de infraestructura, el
+`.env`, los directorios (`stacks/`, `nginx/`, `certbot/`) y `stacks/.order`.
+Si la raíz ya existe, la descubre, la valida y opera sobre ella.
 
 ## ¿Dónde se configura la versión de Odoo?
 
@@ -58,12 +61,38 @@ conservan. Bórralos a mano si ya no los necesitas. Haz backup antes.
 
 ## ¿SOIT hace backups?
 
-No. SOIT restaura backups, pero no los crea. Define un proceso externo que
-genere un ZIP con dump + filestore. Para restaurar:
+Sí, con comandos explícitos:
+
+```bash
+soit db backup <db> --stack <stack>   # BD + filestore
+soit infra backup                     # configuración de infra
+soit stack backup                     # configuración de stacks
+soit backup                           # todo (solo configuración)
+```
+
+SOIT **no instala un cron de backups**; programa `soit db backup` con tu
+planificador. Para restaurar:
 
 ```bash
 soit instance create demo.example.com --odoo-version 17.0 --skip-init
 soit db restore dbs/demo.zip --db demo --stack demo
+```
+
+Ver [Backups](Backups) y [Bases de datos y restore](Bases-de-Datos-y-Restore).
+
+## ¿Cuál es la diferencia entre `soit update` y `soit upgrade`?
+
+| Comando | Qué actualiza |
+| --- | --- |
+| `soit upgrade` / `soit self-update` | El **binario** de SOIT desde GitHub Releases. |
+| `soit update` | Las **imágenes Docker** de infraestructura y stacks. |
+| `soit infra update` | Solo las imágenes de infraestructura. |
+| `soit stack update` | Solo las imágenes de los stacks. |
+
+```bash
+soit upgrade --check
+soit upgrade
+soit update
 ```
 
 ## ¿Dónde están los logs?
@@ -93,7 +122,7 @@ mano o usa `--force` con backup.
 Odoo 20 en Docker escucha solo en `127.0.0.1` por defecto. Los `odoo.conf`
 nuevos incluyen `http_interface = 0.0.0.0`; si un stack antiguo no lo tiene,
 re-ejecuta `instance create` y reinicia el stack. Ver
-[Troubleshooting](Troubleshooting).
+[Troubleshooting](Troubleshooting#odoo-20-devuelve-502-o-no-acepta-conexiones).
 
 ## ¿Qué es `Can't find .pfb for face 'Courier'`?
 
@@ -180,9 +209,6 @@ SOIT_ROOT=/srv/odoo-infra soit doctor
 
 ## ¿Cómo actualizo SOIT?
 
-El binario se actualiza con `soit upgrade` (verifica el SHA-256 de la release
-y reemplaza el ejecutable de forma atómica):
-
 ```bash
 soit upgrade --check        # exit 3 si hay una versión nueva
 soit upgrade                # estable
@@ -190,10 +216,9 @@ sudo soit upgrade           # si está en /usr/local/bin
 soit version
 ```
 
-`soit upgrade` actualiza **solo el binario**. Las imágenes Docker se actualizan
-con `soit update`, `soit infra update` o `soit stack update`.
-
-También puedes descargar el `tar.gz` y reemplazar el binario manualmente:
+`soit upgrade` verifica el SHA-256 de la release y reemplaza el ejecutable de
+forma atómica. También puedes descargar el `tar.gz` y reemplazar el binario
+manualmente:
 
 ```bash
 tar -xzf soit_<version>_<os>_<arch>.tar.gz

@@ -102,6 +102,23 @@ jobs:
       - run: go install golang.org/x/vuln/cmd/govulncheck@latest
       - run: govulncheck ./...
 
+  docs:
+    name: docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./docs/wiki
+          destination: ./_site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build search index
+        run: npx --yes pagefind@1.6.0 --site _site
+      - name: Verify search index
+        run: test -f _site/pagefind/pagefind.js
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [test, smoke, cross-build, vuln]

@@ -1,10 +1,12 @@
 # Operación y runbook
 
-Esta página reúne las rutinas recomendadas para operar una infraestructura
-SOIT en producción. Los comandos son los mismos que ya viste; el valor está
-en el orden y en qué hacer cuando algo falla.
+> **Para qué sirve:** rutinas concretas para operar SOIT en producción y
+> decidir qué hacer cuando algo falla. No es una lista de comandos: es el
+> orden, la verificación y el rollback.
 
 ## Checklist diaria
+
+Ejecuta desde la raíz de infraestructura:
 
 ```bash
 # 1. Salud general
@@ -14,20 +16,26 @@ soit stack health --check
 # 2. Estado de instancias
 soit instance list
 
-# 3. Certificados (falla con exit 3 si quedan ≤30 días)
+# 3. Certificados (exit 3 si quedan ≤30 días)
 soit cert status --check
 
 # 4. Errores recientes de Odoo
 soit stack logs odoo18 --follow=false --tail 200 --since 24h
 ```
 
-Si algo sale con código 3, no es un fallo de ejecución: es una **deriva** que
-debes revisar. Si sale con código 1, el comando no pudo completar su trabajo.
+Interpreta los códigos:
+
+- `0`: todo correcto.
+- `3`: hay deriva o un servicio no sano; no es un fallo de ejecución.
+- `1`: el comando no pudo completar su trabajo.
+- `2`: error de uso (flag o argumento inválido).
+
+Si algo sale con `3`, revisa el detalle antes de reiniciar nada.
 
 ## Checklist semanal
 
 ```bash
-# Actualizar el binario (solo si hay release nueva)
+# Actualizar el binario solo si hay release nueva
 soit upgrade --check
 # sudo soit upgrade
 
@@ -62,7 +70,7 @@ curl -I https://odoo18.example.com
 ```
 
 Si vas a restaurar un backup, añade `--skip-init` y sigue el flujo de
-[Bases de datos y restore](Bases-de-Datos-y-Restore).
+[Bases de datos y restore](Bases-de-Datos-y-Restore#restaurar-en-una-instancia-nueva).
 
 ## Actualizar una instancia
 
@@ -83,27 +91,26 @@ soit instance status odoo18
 
 ### Ventana de mantenimiento
 
-Para un cambio controlado:
+Para un cambio controlado, detén solo el stack (la infraestructura sigue
+corriendo):
 
 ```bash
-soit stack stop --only odoo18    # también detiene infra al final
+soit stack stop --only odoo18
 # ... mantenimiento ...
-soit stack start --only odoo18   # arranca infra y luego el stack
+soit stack start --only odoo18
 soit stack health --wait --check
 ```
 
-`stop` no elimina contenedores ni volúmenes. `down` sí los elimina; evita
-`down` si no quieres recrear. Si necesitas detener solo el stack, usa
-`soit stack compose odoo18 stop`.
+`stack stop` no elimina contenedores ni volúmenes. `stack down` sí elimina
+contenedores y redes del stack; evita `down` si no quieres recrear. Para bajar
+todo, usa el alias agregado `soit stop` o baja primero los stacks y luego
+`soit infra down`.
 
 ## Backup y restore
 
-SOIT **no genera backups**. Define un proceso externo que produzca un ZIP con:
-
-```text
-dump.sql | dump.dump
-filestore/<database>/...
-```
+SOIT crea backups con `soit db backup` (BD + filestore) y con
+`soit infra backup` / `soit stack backup` / `soit backup` (configuración).
+No instala un cron de backups: programa el comando con tu planificador.
 
 Antes de restaurar:
 
@@ -113,6 +120,9 @@ Antes de restaurar:
 4. Ten claro el `--stack` y el `--db`.
 
 ```bash
+# Crear un backup
+soit db backup demo --stack demo
+
 # Restaurar en una instancia nueva
 soit instance create demo.example.com \
   --odoo-version 17.0 --skip-init --skip-dns --skip-tls
@@ -127,7 +137,8 @@ soit instance status demo
 soit stack logs demo --follow=false --tail 200
 ```
 
-El log del restore queda en `.soit/logs/restore-*.log`.
+El log del restore queda en `.soit/logs/restore-*.log`. Más detalle:
+[Backups](Backups) y [Bases de datos y restore](Bases-de-Datos-y-Restore).
 
 ## Certificados
 
@@ -174,8 +185,8 @@ soit stack restart --only <stack>
 soit stack health --wait --wait-timeout 5m
 ```
 
-Si el fallo es de inicialización o de configuración, revisa
-[Troubleshooting](Troubleshooting).
+Si el fallo es de inicialización, de configuración o un `502` en Odoo 20,
+revisa [Troubleshooting](Troubleshooting).
 
 ### nginx no sirve el sitio
 
@@ -189,7 +200,7 @@ soit cert reload
 Si `nginx -t` falla, SOIT restaura el archivo anterior y vuelve a probar. El
 sitio puede quedar deshabilitado; revisa `nginx/conf.d/.disabled/`.
 
-### Base de datos no conecta
+### La base de datos no conecta
 
 ```bash
 soit infra ps
@@ -233,7 +244,7 @@ soit --no-color --timeout 5m cert status --check -q
 ```
 
 `doctor --strict`, `stack health --check` y `cert status --check` usan código
-3 para distinguir “deriva” de “error de ejecución”.
+`3` para distinguir “deriva” de “error de ejecución”.
 
 ### JSON
 
@@ -252,6 +263,9 @@ La salida principal va a stdout; el progreso y los diagnósticos a stderr.
 
 # Certificados: estado diario
 0 6 * * * root /usr/local/bin/soit --root /srv/odoo-infra --quiet cert status --check
+
+# Backup diario de la BD principal
+30 2 * * * root cd /srv/odoo-infra && /usr/local/bin/soit db backup ydr_prod --stack ydrsoluciones --output /backups/soit/ydr_prod-$(date +\%Y\%m\%d).zip >> /var/log/soit-backup.log 2>&1
 ```
 
 El timer de recarga de nginx lo instala SOIT; no lo dupliques a mano.
@@ -274,7 +288,7 @@ El timer de recarga de nginx lo instala SOIT; no lo dupliques a mano.
 | --- | --- |
 | Archivo gestionado | SOIT guarda la versión anterior en `.soit/backups/`; restaura el archivo y recarga nginx. |
 | Vhost nginx inválido | SOIT restaura automáticamente si `nginx -t` falla. |
-| Imagen Odoo | `soit stack update` con un tag anterior en el compose; luego `soit stack up --only <stack>`. |
+| Imagen Odoo | Cambia el tag anterior en el compose y ejecuta `soit stack up --only <stack>`. |
 | Base de datos | Restaurar el backup anterior con `db restore`. |
 | Certificado | `soit cert issue`/`renew`; conserva el certificado anterior en `certbot/conf/live/` hasta que certbot lo reemplace. |
 

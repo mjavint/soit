@@ -1,21 +1,46 @@
 # Bases de datos y restore
 
+> **Resultado:** podrás crear, respaldar y restaurar una base de datos Odoo
+> completa (dump + filestore) sin `psql` en el host.
+>
+> **Tiempo estimado:** 10–20 minutos según el tamaño del backup. **Riesgo:**
+> alto en `drop` y `restore --on-exists=replace`.
+
 SOIT opera PostgreSQL dentro del contenedor `db` de la infraestructura. No
 necesitas `psql` en el host ni una `DATABASE_URL`: los comandos usan
 `docker compose exec` y pasan credenciales por stdin, no por `argv`.
 
-## Listar y crear
+## Antes de empezar
+
+```bash
+soit infra up
+soit infra health --check
+soit db list
+```
+
+Si `db list` falla, revisa `soit infra ps` y
+[Troubleshooting](Troubleshooting#la-base-de-datos-no-responde).
+
+## Paso 1 — Lista las bases de datos
 
 ```bash
 soit db list
-soit db create <name>
+soit db list -o json
+```
+
+La tabla muestra nombre, tamaño, dueño y conexiones activas. Usa el nombre
+exacto de la columna `name` en los comandos siguientes.
+
+## Paso 2 — Crea una base de datos
+
+```bash
+soit db create demo_db
 ```
 
 `db create` usa `CREATE DATABASE ... TEMPLATE template0 ENCODING UTF8` y es
 idempotente: si la base ya existe, no hace nada y avisa.
 
 ```bash
-soit db list
 soit db create demo_db
 soit --dry-run db create demo_db
 ```
@@ -24,13 +49,17 @@ Los nombres deben ser identificadores PostgreSQL válidos: letras, dígitos y
 guiones bajos, empezando por letra o dígito, máximo 63 caracteres. Las
 mayúsculas se permiten en bases existentes y se citan siempre.
 
-## Borrar
+> **Nota:** crear la base no crea el stack, el `odoo.conf`, el vhost ni el
+> filestore. Para una instancia completa usa
+> [Instancias Odoo](Instancias-Odoo#paso-2--crea-la-instancia).
+
+## Paso 3 — Borra una base de datos
 
 ```bash
 soit db drop <name> [--terminate] --yes
 ```
 
-**⚠️ Destructivo.** Sin `--yes` falla como error de uso (código 2). Con
+**⚠️ Destructivo.** Sin `--yes` falla como error de uso (código `2`). Con
 `--terminate` usa `DROP DATABASE ... WITH (FORCE)` para cortar conexiones
 activas; sin él, una base en uso falla.
 
@@ -40,10 +69,16 @@ soit db drop demo_db --terminate --yes
 soit --dry-run db drop demo_db
 ```
 
-`db drop` no borra el filestore, el stack, el vhost nginx ni el certificado.
-Es solo la base de datos.
+`db drop` **no** borra el filestore, el stack, el vhost nginx ni el
+certificado. Es solo la base de datos. Antes de ejecutarlo, decide qué
+conservar:
 
-## Backup (BD + filestore)
+```bash
+soit db backup demo_db --stack demo   # si aún no tienes backup
+soit db drop demo_db --terminate --yes
+```
+
+## Paso 4 — Backup de BD + filestore
 
 ```bash
 soit db backup <db> --stack <stack>
@@ -59,9 +94,34 @@ soit db backup demo --no-filestore
 soit db backup demo --format custom --output dbs/demo.zip
 ```
 
-Detalle completo: [Backups](Backups).
+| Flag | Default | Uso |
+| --- | --- | --- |
+| `--stack` | inferido de `odoo.conf` | Stack dueño del filestore. Pásalo siempre explícito. |
+| `--output` | `<root>/dbs/<db>-<timestamp>.zip` | Ruta exacta del ZIP. |
+| `--format` | `odoo` | `odoo` = `dump.sql`; `custom` = `dump.dump` (`-Fc`). |
+| `--no-filestore` | `false` | Solo base de datos. |
 
-## Restaurar un backup Odoo
+Contenido del ZIP:
+
+```text
+dump.sql                    # o dump.dump con --format custom
+filestore/<db>/...          # filestore del stack
+META-INF/soit.json          # database, stack, formato, creado, archivos
+```
+
+El dump se ejecuta con `pg_dump` dentro del contenedor `db` y se transmite
+por stdout: la contraseña nunca aparece en `argv`. Si el filestore no existe,
+SOIT avisa y continúa solo con la base de datos.
+
+Verifica el ZIP antes de moverlo:
+
+```bash
+unzip -l dbs/demo-20261110T120000.zip
+unzip -p dbs/demo-20261110T120000.zip META-INF/soit.json
+sha256sum -c dbs/demo-20261110T120000.zip.sha256
+```
+
+## Paso 5 — Restaura un backup
 
 ```bash
 soit db restore <backup.zip> --db <database> [flags]
@@ -86,7 +146,7 @@ El dump se extrae a `.soit/tmp/restore-*` con protección contra *zip-slip* y
 se hace *streaming* a `psql`/`pg_restore` dentro del contenedor `db`. La
 contraseña nunca se pasa por `argv`.
 
-### Flujo recomendado
+### Restaurar en una instancia nueva
 
 ```bash
 # 1. Crear la instancia SIN inicializar la BD
@@ -99,24 +159,12 @@ soit db restore dbs/demo.zip --db demo --stack demo
 # 3. Verificar
 soit instance status demo
 soit stack logs demo --follow=false --tail 200
+curl -I http://demo.example.com
 ```
 
-Si el stack ya existe y la BD también, decide qué hacer con `--on-exists`.
+### Restaurar sobre una BD existente
 
-### Flags
-
-| Flag | Default | Uso |
-| --- | --- | --- |
-| `--db string` | — (**requerido**) | Base de datos destino. |
-| `--stack string` | `ydrsoluciones` | Stack que usará la BD; define `odoo.conf` y filestore destino. **Pásalo siempre explícito**; el default es legacy. |
-| `--odoo-version string` | inferida del compose | Solo para detectar `uid/gid` del filestore. |
-| `--on-exists fail\|skip\|replace` | `fail` | Qué hacer si la BD existe. |
-| `--filestore auto\|skip` | `auto` | Sincronizar filestore si el ZIP lo trae. |
-| `--prune-filestore` | `false` | Borra archivos destino que no estén en el backup. |
-| `--uid int` / `--gid int` | `0` (detectar) | Dueño del filestore. |
-| `--no-chown` | `false` | No cambia la propiedad del filestore. |
-
-### `--on-exists`
+Primero decide qué hacer con `--on-exists`:
 
 | Valor | Comportamiento |
 | --- | --- |
@@ -131,6 +179,19 @@ soit db restore dbs/backup.zip --db ydr_prod --on-exists=replace --yes
 # Si ya existe, no hacer nada
 soit db restore dbs/backup.zip --db ydr_prod --on-exists=skip
 ```
+
+### Flags de restore
+
+| Flag | Default | Uso |
+| --- | --- | --- |
+| `--db string` | — (**requerido**) | Base de datos destino. |
+| `--stack string` | `ydrsoluciones` | Stack que usará la BD; define `odoo.conf` y filestore destino. **Pásalo siempre explícito**; el default es legacy. |
+| `--odoo-version string` | inferida del compose | Solo para detectar `uid/gid` del filestore. |
+| `--on-exists fail\|skip\|replace` | `fail` | Qué hacer si la BD existe. |
+| `--filestore auto\|skip` | `auto` | Sincronizar filestore si el ZIP lo trae. |
+| `--prune-filestore` | `false` | Borra archivos destino que no estén en el backup. |
+| `--uid int` / `--gid int` | `0` (detectar) | Dueño del filestore. |
+| `--no-chown` | `false` | No cambia la propiedad del filestore. |
 
 ### Filestore y ownership
 
@@ -175,7 +236,7 @@ El log completo queda en:
 Además, SOIT converge `db_name` en `stacks/<stack>/odoo.conf`, reinicia Odoo
 solo si el archivo cambió y verifica `http://odoo-<stack>:8069/web/health`.
 
-### Ejemplos
+## Ejemplos completos
 
 ```bash
 # Flujo estándar
@@ -193,21 +254,6 @@ soit db restore dbs/backup.zip --db ydr_prod --stack ydrsoluciones --odoo-versio
 # Plan sin mutar
 soit --dry-run db restore dbs/backup.zip --db demo --stack demo
 ```
-
-## Backups
-
-SOIT **no crea backups**. La restauración está soportada, pero la copia de
-seguridad es responsabilidad de tu proceso externo (por ejemplo, el backup
-de Odoo, `pg_dump` o una herramienta de volúmenes). Guarda los ZIP en
-`dbs/` o en el almacenamiento que uses y verifica que incluyan dump y
-filestore.
-
-Un backup completo debe permitir:
-
-1. Recrear la BD desde el dump.
-2. Restaurar el filestore con la misma ruta `<database>/`.
-3. Volver a apuntar `db_name` al nombre correcto.
-4. Arrancar Odoo y responder en `/web/health`.
 
 ## Troubleshooting
 

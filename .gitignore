@@ -8,6 +8,11 @@
 coverage.out
 coverage.html
 
+# Jekyll build output
+_site/
+.jekyll-cache/
+.jekyll-metadata
+
 # Local tool state
 /.soit/
 

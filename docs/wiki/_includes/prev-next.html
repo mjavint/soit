@@ -20,16 +20,16 @@
   {% endfor %}
 {% endfor %}
 {% if prev_url != "" or next_url != "" %}
-<nav class="prev-next" aria-label="Página anterior y siguiente">
+<nav class="prev-next" aria-label="Página anterior y siguiente" data-pagefind-ignore>
   {% if prev_url != "" %}
     <a class="prev-next-card" href="{{ prev_url | relative_url }}">
-      <span class="prev-next-label">Anterior</span>
+      <span class="prev-next-label">← Anterior</span>
       <span class="prev-next-title">{{ prev_title }}</span>
     </a>
   {% endif %}
   {% if next_url != "" %}
     <a class="prev-next-card prev-next-next" href="{{ next_url | relative_url }}">
-      <span class="prev-next-label">Siguiente</span>
+      <span class="prev-next-label">Siguiente →</span>
       <span class="prev-next-title">{{ next_title }}</span>
     </a>
   {% endif %}

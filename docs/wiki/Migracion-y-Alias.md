@@ -185,7 +185,7 @@ escribe `nginx/conf.d/.htpasswd` y genera un vhost válido.
 
 ## Ver también
 
-- [Instalación y primeros pasos](Instalacion-y-Primeros-Pasos)
+- [Primeros pasos](Instalacion-y-Primeros-Pasos)
 - [Configuración](Configuracion)
 - [TLS y certificados](TLS-y-Certificados)
 - [Novedades](Novedades)

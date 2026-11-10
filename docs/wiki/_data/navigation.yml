@@ -2,14 +2,14 @@
   items:
     - title: "Inicio"
       url: "/Home.html"
-    - title: "Instalación y primeros pasos"
+    - title: "Primeros pasos"
       url: "/Instalacion-y-Primeros-Pasos.html"
-    - title: "Configuración"
-      url: "/Configuracion.html"
-    - title: "Referencia de comandos"
-      url: "/Referencia-de-Comandos.html"
+    - title: "Guía de uso"
+      url: "/Guia-de-uso.html"
+    - title: "Preguntas frecuentes"
+      url: "/Preguntas-Frecuentes.html"
 
-- title: "Infraestructura y stacks"
+- title: "Guías"
   items:
     - title: "Infraestructura"
       url: "/Infraestructura.html"
@@ -24,22 +24,24 @@
     - title: "TLS y certificados"
       url: "/TLS-y-Certificados.html"
 
-- title: "Operación"
+- title: "Referencia"
   items:
-    - title: "Operación y runbook"
-      url: "/Operacion-y-Runbook.html"
-    - title: "Troubleshooting"
-      url: "/Troubleshooting.html"
-    - title: "Preguntas frecuentes"
-      url: "/Preguntas-Frecuentes.html"
-    - title: "Novedades"
-      url: "/Novedades.html"
-
-- title: "Proyecto"
-  items:
+    - title: "Referencia de comandos"
+      url: "/Referencia-de-Comandos.html"
+    - title: "Configuración"
+      url: "/Configuracion.html"
     - title: "Arquitectura"
       url: "/Arquitectura.html"
     - title: "CI y releases"
       url: "/CI-y-Releases.html"
     - title: "Migración y alias"
       url: "/Migracion-y-Alias.html"
+
+- title: "Operación"
+  items:
+    - title: "Operación y runbook"
+      url: "/Operacion-y-Runbook.html"
+    - title: "Troubleshooting"
+      url: "/Troubleshooting.html"
+    - title: "Notas de versión"
+      url: "/Novedades.html"
