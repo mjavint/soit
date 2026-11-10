@@ -133,3 +133,73 @@ func TestMentionsFontWarning(t *testing.T) {
 		t.Fatal("unexpected font warning")
 	}
 }
+
+func TestConvergeOdooConfAddsHTTPInterface(t *testing.T) {
+	current := []byte(`# managed-by: soit (instance demo)
+[options]
+db_host = db
+db_name = demo
+db_user = odoo
+logfile = /dev/stdout
+`)
+	updated, keys, migratedLogfile := convergeOdooConf(current, "demo")
+	if migratedLogfile {
+		t.Fatal("did not expect a logfile migration")
+	}
+	if !strings.Contains(string(updated), "http_interface = 0.0.0.0") {
+		t.Fatalf("http_interface missing from:\n%s", updated)
+	}
+	if len(keys) != 1 || keys[0] != "http_interface" {
+		t.Fatalf("got keys %v, want [http_interface]", keys)
+	}
+	if _, keys, _ := convergeOdooConf(updated, "demo"); len(keys) != 0 {
+		t.Fatalf("second run must be idempotent, got keys %v", keys)
+	}
+}
+
+func TestConvergeOdooConfMigratesLegacyLogfile(t *testing.T) {
+	current := []byte(`# managed-by: soit (instance demo)
+[options]
+db_name = old
+logfile = /var/log/odoo/odoo.log
+`)
+	updated, keys, migratedLogfile := convergeOdooConf(current, "demo")
+	if !migratedLogfile {
+		t.Fatal("expected the legacy logfile migration")
+	}
+	text := string(updated)
+	for _, want := range []string{"db_name = demo", "logfile = /dev/stdout", "http_interface = 0.0.0.0"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in:\n%s", want, text)
+		}
+	}
+	if got := strings.Join(keys, ","); got != "db_name,logfile,http_interface" {
+		t.Fatalf("got keys %q", got)
+	}
+}
+
+func TestConvergeOdooConfPreservesCustomHTTPInterface(t *testing.T) {
+	current := []byte(`# managed-by: soit (instance demo)
+[options]
+db_name = demo
+http_interface = 127.0.0.1
+`)
+	updated, keys, _ := convergeOdooConf(current, "demo")
+	if len(keys) != 0 {
+		t.Fatalf("unexpected updates %v", keys)
+	}
+	if string(updated) != string(current) {
+		t.Fatalf("content changed:\n%s", updated)
+	}
+}
+
+func TestConvergeOdooConfLeavesUnmanagedHTTPInterfaceAlone(t *testing.T) {
+	current := []byte("[options]\ndb_name = demo\n")
+	updated, keys, _ := convergeOdooConf(current, "demo")
+	if len(keys) != 0 {
+		t.Fatalf("unexpected updates %v", keys)
+	}
+	if string(updated) != string(current) {
+		t.Fatalf("unmanaged content changed:\n%s", updated)
+	}
+}

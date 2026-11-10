@@ -126,6 +126,9 @@ Los `odoo.conf` nuevos usan `logfile = /dev/stdout`, así que los logs de Odoo
 aparecen aquí. Si un stack antiguo sigue escribiendo en
 `/var/log/odoo/odoo.log`, ejecuta `instance create` para migrarlo.
 
+Los `odoo.conf` nuevos también incluyen `http_interface = 0.0.0.0` para que
+Odoo 20 en Docker acepte tráfico desde nginx.
+
 ## Ejecutar comandos dentro de un contenedor
 
 ```bash

@@ -4,7 +4,8 @@ Una **instancia** en SOIT es la combinación de:
 
 - un stack Docker (`stacks/<stack>/docker-compose.yml`),
 - una base de datos PostgreSQL,
-- un `odoo.conf` con `db_name`, `admin_passwd`, `workers` y `logfile`,
+- un `odoo.conf` con `db_name`, `admin_passwd`, `workers`, `logfile` y
+  `http_interface`,
 - un sitio nginx con TLS (salvo `--skip-tls`),
 - un certificado (salvo `--skip-tls`),
 - y el estado de salud del contenedor Odoo.
@@ -74,8 +75,9 @@ y `--db`.
 Cada paso es idempotente:
 
 - Si el stack existe, no se sobrescribe el compose sin `--force`.
-- Si el `odoo.conf` existe, solo se convergen `db_name` y el `logfile`
-  legacy; se conservan comentarios y ajustes del usuario.
+- Si el `odoo.conf` existe, solo se convergen `db_name`, el `logfile` legacy
+  y un `http_interface` faltante; se conservan comentarios y ajustes del
+  usuario.
 - Si la BD ya tiene tablas, no se ejecuta `--init=base`.
 - Si el certificado cubre el dominio y tiene más de 30 días, se reutiliza.
 - Si nginx ya tiene el vhost correcto, no se reescribe ni se recarga.
@@ -173,6 +175,23 @@ hint: fix ownership of the host data directory ...:
 Las instancias nuevas crean `data/filestore`, `data/sessions` y `data/addons`
 y, si SOIT corre como root, ajustan el dueño de `data/` al UID/GID de la
 imagen Odoo (detectado, o `101:101` por defecto).
+
+### Odoo 20 y `http_interface`
+
+Odoo 20 en Docker escucha solo en `127.0.0.1` por defecto. Los `odoo.conf`
+nuevos incluyen `http_interface = 0.0.0.0` para que nginx pueda alcanzar el
+contenedor y no devuelva `502 Bad Gateway`.
+
+Si un stack gestionado antiguo no tiene la clave, re-ejecuta `instance create`
+y reinicia el stack para aplicarla:
+
+```bash
+soit instance create <domain> --odoo-version <ver>
+soit stack restart <stack>
+```
+
+Los archivos no gestionados se respetan; añade la clave a mano o usa
+`--force` con backup.
 
 ### Logs normales de Odoo
 

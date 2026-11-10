@@ -98,6 +98,18 @@ gestionados con el valor legacy se migran la próxima vez que se ejecuta
 `instance create`. Los archivos no gestionados se respetan; usa `--force` si
 quieres sobrescribirlos (con backup).
 
+### `odoo.conf`: `http_interface`
+
+Odoo 20 en Docker escucha solo en `127.0.0.1` por defecto. Los archivos nuevos
+incluyen:
+
+```ini
+http_interface = 0.0.0.0
+```
+
+Los `odoo.conf` gestionados que no la tengan se actualizan la próxima vez que
+se ejecuta `instance create`; reinicia el stack para aplicarla.
+
 ### Inicialización de Odoo
 
 Antes, un fallo solo mostraba `exited with code 255`. Ahora:

@@ -22,6 +22,14 @@ en la operación diaria.
   (linux/darwin × amd64/arm64), y el job de release verifica que los archivos
   publicados contengan `soit` y que `checksums.txt` sea válido.
 
+## Odoo 20 en Docker
+
+- Los `odoo.conf` generados incluyen `http_interface = 0.0.0.0`. Odoo 20
+  escucha solo en `127.0.0.1` dentro del contenedor por defecto, lo que hace
+  que nginx devuelva `502` aunque el contenedor esté healthy.
+- `instance create` añade la clave a los `odoo.conf` gestionados que no la
+  tengan. Reinicia el stack (`soit stack restart <stack>`) para aplicarla.
+
 ## Arquitectura por grupos y backups
 
 - Nuevo grupo `soit infra *` para la infraestructura (db, nginx, certbot):

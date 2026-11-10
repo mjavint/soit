@@ -73,7 +73,7 @@ func TestRenderOdooConf(t *testing.T) {
 		t.Fatalf("Render: %v", err)
 	}
 	text := string(out)
-	for _, want := range []string{"db_name = demo", "admin_passwd = secret", "workers = 4", "proxy_mode = True"} {
+	for _, want := range []string{"db_name = demo", "admin_passwd = secret", "workers = 4", "proxy_mode = True", "http_interface = 0.0.0.0"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
 		}

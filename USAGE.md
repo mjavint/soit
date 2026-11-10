@@ -522,6 +522,11 @@ vacía → `up --wait` → timer de renovación → `/web/health`.
 Pasos idempotentes: re-ejecutar con los mismos argumentos no duplica ni
 reinicializa.
 
+El `odoo.conf` generado incluye `http_interface = 0.0.0.0`, necesario para
+que Odoo 20 en Docker acepte tráfico desde nginx. En stacks gestionados
+antiguos, `instance create` añade la clave si falta; reinicia el stack para
+aplicarla.
+
 | Argumento / flag | Tipo / default | Requerido | Contexto | Ejemplo |
 |---|---|---|---|---|
 | `<domain>` | string posicional | ✅ | FQDN público; el stack se llama como su primera etiqueta. Debe resolver a este servidor (salvo `--skip-dns`). | `odoo18.example.com` |

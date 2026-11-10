@@ -88,6 +88,13 @@ Re-ejecuta `instance create` para migrar los `odoo.conf` gestionados a
 `logfile = /dev/stdout`. Si el archivo no es gestionado por SOIT, edítalo a
 mano o usa `--force` con backup.
 
+## ¿Por qué Odoo 20 devuelve 502?
+
+Odoo 20 en Docker escucha solo en `127.0.0.1` por defecto. Los `odoo.conf`
+nuevos incluyen `http_interface = 0.0.0.0`; si un stack antiguo no lo tiene,
+re-ejecuta `instance create` y reinicia el stack. Ver
+[Troubleshooting](Troubleshooting).
+
 ## ¿Qué es `Can't find .pfb for face 'Courier'`?
 
 Un aviso benigno de ReportLab (fuentes PDF). No es la causa de un fallo de

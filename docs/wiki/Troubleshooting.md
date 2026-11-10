@@ -266,6 +266,25 @@ soit instance create ... --wait-timeout 10m
 Si el contenedor reinicia en bucle, revisa `docker inspect <container>` y los
 logs; no es un problema de timeout.
 
+## Odoo 20 devuelve 502 o no acepta conexiones
+
+Odoo 20 en Docker escucha en `127.0.0.1` por defecto, así que el healthcheck
+puede pasar mientras nginx recibe `502 Bad Gateway`. Verifica que el
+`odoo.conf` del stack tenga:
+
+```ini
+http_interface = 0.0.0.0
+```
+
+Si falta, re-ejecuta `instance create` (solo toca archivos gestionados) y
+reinicia el stack:
+
+```bash
+soit instance create <domain> --odoo-version <ver>
+soit stack restart <stack>
+soit stack logs <stack> --follow=false --tail 100
+```
+
 ## Restore falla
 
 | Síntoma | Causa probable | Solución |

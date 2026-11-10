@@ -499,45 +499,67 @@ func ensureStack(ctx context.Context, d Deps, stackName, dbName string, opts Cre
 			d.UI.Success("stack %s created", stackName)
 		}
 	} else {
-		// Targeted update: only converge db_name and the legacy logfile,
-		// preserving user settings and comments.
+		// Targeted update: converge db_name and, for managed files, the legacy
+		// logfile and the http_interface required by Odoo 20 in Docker. User
+		// settings and comments are preserved.
 		current, err := os.ReadFile(stack.ConfFile)
 		if err != nil {
 			return stack, false, err
 		}
-		var updates [][2]string
-		migratedLogfile := false
-		if db, _ := odoo.GetKey(current, "options", "db_name"); db != dbName {
-			updates = append(updates, [2]string{"db_name", dbName})
-		}
-		if strings.Contains(string(current), "# managed-by: soit") {
-			if logfile, ok := odoo.GetKey(current, "options", "logfile"); ok && logfile == legacyOdooLogfile {
-				updates = append(updates, [2]string{"logfile", odooLogfile})
-				migratedLogfile = true
+		updated, keys, migratedLogfile := convergeOdooConf(current, dbName)
+		if len(keys) > 0 {
+			if _, err := d.Writer.Ensure(stack.ConfFile, updated, fileutil.Options{AllowUnmanaged: true, Force: true, Mode: 0o644}); err != nil {
+				return stack, false, err
 			}
-		}
-		if len(updates) > 0 {
-			updated, changed := odoo.SetKeys(current, "options", updates)
-			if changed {
-				if _, err := d.Writer.Ensure(stack.ConfFile, updated, fileutil.Options{AllowUnmanaged: true, Force: true, Mode: 0o644}); err != nil {
-					return stack, false, err
+			if d.DryRun {
+				d.UI.Plan("~", "converge %s in %s", strings.Join(keys, ", "), stack.ConfFile)
+			} else {
+				d.UI.Info("odoo.conf converged: %s", strings.Join(keys, ", "))
+				if migratedLogfile {
+					d.UI.Hint("Odoo logs are now visible with: soit stack logs %s --follow=false", stackName)
 				}
-				keys := make([]string, 0, len(updates))
-				for _, pair := range updates {
-					keys = append(keys, pair[0])
-				}
-				if d.DryRun {
-					d.UI.Plan("~", "converge %s in %s", strings.Join(keys, ", "), stack.ConfFile)
-				} else {
-					d.UI.Info("odoo.conf converged: %s", strings.Join(keys, ", "))
-					if migratedLogfile {
-						d.UI.Hint("Odoo logs are now visible with: soit stack logs %s --follow=false", stackName)
+				for _, key := range keys {
+					if key == "http_interface" {
+						d.UI.Hint("Odoo 20 needs http_interface = 0.0.0.0; restart the stack to apply it: soit stack restart %s", stackName)
+						break
 					}
 				}
 			}
 		}
 	}
 	return stack, created, nil
+}
+
+// convergeOdooConf converges the keys SOIT owns without rewriting comments or
+// unrelated options. db_name is converged even for unmanaged files; logfile
+// and http_interface are only migrated for files with the managed-by marker.
+func convergeOdooConf(current []byte, dbName string) ([]byte, []string, bool) {
+	var updates [][2]string
+	migratedLogfile := false
+	if db, _ := odoo.GetKey(current, "options", "db_name"); db != dbName {
+		updates = append(updates, [2]string{"db_name", dbName})
+	}
+	if strings.Contains(string(current), "# managed-by: soit") {
+		if logfile, ok := odoo.GetKey(current, "options", "logfile"); ok && logfile == legacyOdooLogfile {
+			updates = append(updates, [2]string{"logfile", odooLogfile})
+			migratedLogfile = true
+		}
+		if _, ok := odoo.GetKey(current, "options", "http_interface"); !ok {
+			updates = append(updates, [2]string{"http_interface", "0.0.0.0"})
+		}
+	}
+	if len(updates) == 0 {
+		return current, nil, false
+	}
+	updated, changed := odoo.SetKeys(current, "options", updates)
+	if !changed {
+		return current, nil, false
+	}
+	keys := make([]string, 0, len(updates))
+	for _, pair := range updates {
+		keys = append(keys, pair[0])
+	}
+	return updated, keys, migratedLogfile
 }
 
 // writeManaged writes a generated file, warning instead of failing when an

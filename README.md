@@ -187,7 +187,8 @@ Hidden aliases keep the legacy aggregated behavior (infra + stacks):
 
 Targeted edits to an existing `odoo.conf` are allowed and backed up: `db_name`
 is converged even without the marker, and managed files also get a one-time
-migration of the old `logfile` value.
+migration of the old `logfile` value plus `http_interface = 0.0.0.0` when
+missing (required by Odoo 20 in Docker).
 
 ## Instance creation
 
