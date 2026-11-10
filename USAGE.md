@@ -886,7 +886,81 @@ soit backup --no-secrets
 soit backup --output-dir /backups/soit
 ```
 
-### 11.2 `soit version`
+### 11.2 `soit install`
+
+**Sintaxis:** `soit install [--dir <dir>]`
+
+Copia el binario en ejecución a un directorio del `PATH`. No descarga nada,
+no usa la red y no invoca `sudo`. Es idempotente: si el destino ya tiene los
+mismos bytes, no escribe.
+
+Destino por defecto:
+
+| Usuario | Destino |
+|---|---|
+| root | `/usr/local/bin` si es escribible; si no, `~/.local/bin`. |
+| no-root | `~/.local/bin` o `~/bin` si ya está en `PATH`; si no, `~/.local/bin`. |
+
+| Flag | Tipo / default | Contexto | Ejemplo |
+|---|---|---|---|
+| `--dir string` | `""` (auto) | Directorio destino. Se crea si falta. | `soit install --dir ~/.local/bin` |
+| `--force` (global) | `false` | Reemplaza un destino que es un symlink. | `soit install --force --dir /usr/local/bin` |
+| `--dry-run` (global) | `false` | Muestra el plan sin escribir. | `soit --dry-run install` |
+
+```bash
+./bin/soit install
+soit install --dir ~/.local/bin
+sudo soit install --dir /usr/local/bin
+```
+
+Si el directorio no está en `PATH`, el comando imprime la línea exacta
+`export PATH=...` para añadir a `~/.zshrc` o `~/.bashrc`.
+
+### 11.3 `soit upgrade` (alias `self-update`)
+
+**Sintaxis:** `soit upgrade [flags]`
+
+Actualiza **el binario** desde GitHub Releases. No es lo mismo que
+`soit update`: este último actualiza imágenes Docker de infra y stacks.
+`soit infra update` y `soit stack update` siguen siendo los actualizadores
+de imágenes por ámbito.
+
+Por defecto usa la última release **estable**. El asset se elige por
+`runtime.GOOS`/`GOARCH` (`soit_<version>_<os>_<arch>.tar.gz`), se verifica
+obligatoriamente contra `checksums.txt` y se reemplaza el binario con un
+rename atómico en el mismo directorio. Si el binario es un symlink, se
+reemplaza el destino y se conserva el enlace.
+
+| Flag | Tipo / default | Contexto | Ejemplo |
+|---|---|---|---|
+| `--check` | `false` | No descarga: informa si hay actualización y sale con código 3 si la hay. | `soit upgrade --check` |
+| `--version string` | `""` (última) | Fija una release concreta; acepta `0.1.0` o `v0.1.0`. | `soit upgrade --version v0.1.0` |
+| `--prerelease` | `false` | Incluye release candidates al resolver la última release. | `soit upgrade --prerelease` |
+| `--target string` | `""` (binario en ejecución) | Reemplaza otra ruta (avanzado; útil en tests o instalaciones side-by-side). | `soit upgrade --target ./bin/soit` |
+| `--force` (global) | `false` | Reinstala aunque la versión sea la misma. | `soit --force upgrade` |
+| `--dry-run` (global) | `false` | Muestra versión y asset sin descargar ni escribir. | `soit upgrade --dry-run` |
+
+```bash
+soit upgrade --check
+soit upgrade
+soit upgrade --prerelease
+soit upgrade --version v0.1.0
+sudo soit upgrade              # binario en /usr/local/bin
+```
+
+Variables de ambiente:
+
+| Variable | Efecto |
+|---|---|
+| `GITHUB_TOKEN` / `SOIT_GITHUB_TOKEN` | Sube el rate limit de la API de GitHub o permite un fork privado. |
+| `SOIT_UPDATE_REPO` | Repositorio alternativo en formato `owner/name` (default `mjavint/soit`). |
+| `SOIT_UPDATE_API_URL` | Base URL alternativa de la API (GitHub Enterprise o tests). |
+
+No se ejecuta código descargado ni un instalador tipo `curl | sh`. Si la
+release no publica `checksums.txt`, o el SHA-256 no coincide, la actualización
+se aborta. Si el directorio no es escribible, el error sugiere `sudo soit upgrade`.
+
+### 11.4 `soit version`
 
 **Sintaxis:** `soit version [flags]` (sin preparación de infra:
 funciona aunque falte `.env`).
@@ -897,7 +971,7 @@ soit version -o json      # {version, commit, built, go, platform}
 soit --version            # equivalente corto (root)
 ```
 
-### 11.3 `soit completion <shell>`
+### 11.5 `soit completion <shell>`
 
 Comando de cobra para autocompletado. Shells: `bash`, `zsh`, `fish`,
 `powershell`.
@@ -909,7 +983,7 @@ soit completion fish > ~/.config/fish/completions/soit.fish
 soit completion powershell > $PROFILE
 ```
 
-### 11.4 `soit help [command]`
+### 11.6 `soit help [command]`
 
 ```bash
 soit help
@@ -983,6 +1057,23 @@ sudo soit cert install-timer
 soit cert reload-if-changed -q
 ```
 
+### G. Instalar y actualizar el binario
+
+```bash
+# Instalación local desde el binario compilado (sin red)
+make build
+./bin/soit install
+./bin/soit install --dir ~/.local/bin
+
+# Actualización del binario desde GitHub Releases
+soit upgrade --check         # exit 3 si hay una versión más nueva
+soit upgrade                 # descarga, verifica SHA-256 y reemplaza
+sudo soit upgrade            # si está en /usr/local/bin
+
+# Las imágenes Docker se actualizan con otro comando:
+soit update                  # infra + stacks (agregado)
+```
+
 ---
 
 ## 13. Códigos de salida
@@ -992,7 +1083,7 @@ soit cert reload-if-changed -q
 | `0` | Éxito (incluye “nada que hacer”). |
 | `1` | Error (Docker, BD, certificados, archivos…). |
 | `2` | Error de uso (flag desconocido, falta `--odoo-version`/`--backend`/`--db`, falta `--yes`, `--on-exists` inválido…). |
-| `3` | Deriva detectada: `doctor --strict` con avisos, o `--check` (`stack health`, `cert status`) con servicios/certs no sanos. |
+| `3` | Deriva detectada: `doctor --strict` con avisos, o `--check` (`stack health`, `cert status`, `upgrade --check`) con servicios/certs no sanos o una actualización disponible. |
 
 ---
 
@@ -1010,12 +1101,14 @@ soit cert reload-if-changed -q
 | `health` / `logs` / `pull` / `update` / `build` | agregado infra + stacks |
 | `list` / `ls` / `exec` | `stack list` / `stack exec` |
 | `certs` (raíz) | `cert list` |
+| `self-update` | `upgrade` (solo el binario) |
 
 ```bash
 soit up                     # infra + stacks (agregado)
 soit health --check         # infra + stacks (agregado)
 soit ps                     # infra + stacks (agregado)
 soit certs                  # ≡ soit cert list
+soit self-update --check    # ≡ soit upgrade --check
 ```
 
 ---
@@ -1049,6 +1142,11 @@ soit stack backup [stack...] --only <stack> --output-dir <dir> [--include-data]
 
 # Backup común
 soit backup [--no-secrets] --output-dir <dir>
+
+# Instalación y actualización del binario
+soit install [--dir <dir>] [--force] [--dry-run]
+soit upgrade [--check] [--dry-run] [--prerelease] [--version <tag>] [--target <path>] [--force]
+soit self-update              # alias de upgrade
 
 # Instancia
 soit instance create <domain> --odoo-version 17.0 \

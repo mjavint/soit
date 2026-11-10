@@ -23,6 +23,18 @@ cd soit
 
 make build          # ./bin/soit
 make install        # instala en $GOBIN (normalmente ~/go/bin)
+
+./bin/soit install  # copia el binario a un directorio del PATH
+```
+
+`soit install` no usa red ni `sudo`. Como root prefiere `/usr/local/bin` si es
+escribible; como usuario normal prefiere `~/.local/bin` o `~/bin` si ya están
+en `PATH`. Si el directorio no está en `PATH`, imprime la línea exacta
+`export PATH=...`. Usa `--dir` para elegir otro destino:
+
+```bash
+soit install --dir ~/.local/bin
+sudo soit install --dir /usr/local/bin
 ```
 
 También puedes compilar directamente:
@@ -56,6 +68,37 @@ sudo install -m 0755 soit /usr/local/bin/soit
 ```
 
 En macOS puedes usar `shasum -a 256` en lugar de `sha256sum`.
+
+No hay instalador `curl | sh`: descarga el archivo, verifica el checksum y
+coloca el binario manualmente, o usa `soit install` desde un binario ya
+existente.
+
+## Actualizar el binario
+
+`soit upgrade` actualiza **solo el binario** desde GitHub Releases. No
+confundirlo con `soit update`, que actualiza las imágenes Docker de la
+infraestructura y los stacks.
+
+```bash
+soit upgrade --check        # exit 3 si hay una versión estable más nueva
+soit upgrade                # descarga, verifica SHA-256 y reemplaza
+soit upgrade --dry-run      # muestra versión y asset sin escribir
+soit upgrade --prerelease   # incluye release candidates
+soit upgrade --version v0.1.0
+sudo soit upgrade           # si el binario está en /usr/local/bin
+```
+
+La release debe publicar `checksums.txt`; si falta o el SHA-256 no coincide,
+la actualización se aborta. El binario se resuelve a través de symlinks y se
+reemplaza con un rename atómico. El alias `soit self-update` es equivalente.
+
+Variables opcionales:
+
+| Variable | Uso |
+| --- | --- |
+| `GITHUB_TOKEN` / `SOIT_GITHUB_TOKEN` | Subir el rate limit de la API de GitHub. |
+| `SOIT_UPDATE_REPO` | Repositorio alternativo `owner/name` (default `mjavint/soit`). |
+| `SOIT_UPDATE_API_URL` | API alternativa (GitHub Enterprise o tests). |
 
 ## La raíz de infraestructura
 

@@ -10,6 +10,8 @@ contenedores, base de datos, certificados), calcula lo que falta o cambió y
 solo escribe o recarga nginx cuando hace falta.
 
 ```text
+soit install                 # copia el binario a un directorio del PATH
+soit upgrade --check         # ¿hay una versión nueva del binario?
 soit doctor
 soit infra init ./odoo-infra
 soit infra up
@@ -45,6 +47,10 @@ soit instance status odoo18
 ## Flujo mínimo
 
 ```bash
+# 0. Instalar/actualizar el binario (opcional)
+soit install
+soit upgrade --check
+
 # 1. Diagnóstico de la infraestructura
 soit doctor
 soit config validate

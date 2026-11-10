@@ -27,6 +27,10 @@ debes revisar. Si sale con código 1, el comando no pudo completar su trabajo.
 ## Checklist semanal
 
 ```bash
+# Actualizar el binario (solo si hay release nueva)
+soit upgrade --check
+# sudo soit upgrade
+
 # Actualizar imágenes y recrear solo lo que cambió
 soit stack pull
 soit stack update

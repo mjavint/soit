@@ -48,6 +48,10 @@ Además de los comandos nuevos, la raíz acepta alias ocultos:
 | `soit health` / `logs` / `pull` / `update` / `build` | agregado infra + stacks |
 | `soit list` / `ls` / `exec` | `soit stack list` / `soit stack exec` |
 | `soit certs` | `soit cert list` |
+| `soit self-update` | `soit upgrade` (actualiza solo el binario) |
+
+> `soit update` sigue siendo el actualizador agregado de **imágenes Docker**
+> (infra + stacks). Para actualizar el **binario** usa `soit upgrade`.
 
 Alias de subcomandos:
 

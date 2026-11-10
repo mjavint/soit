@@ -41,6 +41,30 @@ go test -race ./...
 La versión de Go se toma de `go.mod` (`go 1.27.3`). `actions/setup-go` con
 `go-version-file` y caché acelera las ejecuciones.
 
+### Job `smoke`
+
+Matriz Linux/macOS. Compila con `-ldflags` (versión, commit y fecha), instala
+el binario en un directorio temporal y comprueba:
+
+```bash
+soit install --dir "$RUNNER_TEMP/soit-install"
+soit version
+soit --dry-run install --dir "$RUNNER_TEMP/soit-dry"
+soit install --help
+soit upgrade --help
+soit self-update --help
+```
+
+Así se valida que `install` no depende de la red ni de la infraestructura y
+que los comandos nuevos están registrados en el árbol de Cobra.
+
+### Job `cross-build`
+
+Compila `linux/amd64`, `linux/arm64`, `darwin/amd64` y `darwin/arm64` con
+`CGO_ENABLED=0`. Es la misma matriz que publica GoReleaser y detecta imports
+específicos de plataforma (por ejemplo, `syscall.Stat_t` en el reemplazo
+atómico del binario).
+
 ### Job `vuln`
 
 En Ubuntu:
@@ -52,17 +76,20 @@ govulncheck ./...
 
 ### Job `release`
 
-Solo en tags `v*`, después de `test` y `vuln`:
+Solo en tags `v*`, después de `test`, `smoke`, `cross-build` y `vuln`:
 
 ```yaml
 if: startsWith(github.ref, 'refs/tags/v')
-needs: [test, vuln]
+needs: [test, smoke, cross-build, vuln]
 permissions:
   contents: write
 ```
 
 Usa `goreleaser/goreleaser-action@v6` con `release --clean` y
-`GITHUB_TOKEN`.
+`GITHUB_TOKEN`. Después verifica que `dist/checksums.txt` exista, que los
+archivos `tar.gz` contengan el binario `soit` en la raíz y que
+`sha256sum -c checksums.txt --ignore-missing` pase. Esto protege el contrato
+que consume `soit upgrade`.
 
 ## GoReleaser
 
@@ -170,6 +197,40 @@ soit version
 ```
 
 En macOS usa `shasum -a 256`.
+
+También puedes extraer el binario y usar el propio SOIT para instalarlo:
+
+```bash
+tar -xzf soit_<version>_<os>_<arch>.tar.gz
+./soit install --dir ~/.local/bin
+```
+
+## Actualizar el binario
+
+`soit upgrade` consume exactamente los assets que produce GoReleaser:
+
+1. Resuelve la última release estable (`/releases/latest`) o la indicada con
+   `--version`; `--prerelease` usa la lista de releases.
+2. Elige `soit_<version>_<os>_<arch>.tar.gz` según `runtime.GOOS/GOARCH`.
+3. Descarga `checksums.txt` y el asset; verifica el SHA-256 (obligatorio).
+4. Extrae `soit` del `tar.gz` sin escribir rutas del archivo.
+5. Resuelve symlinks del binario en ejecución y hace un rename atómico en el
+   mismo directorio.
+
+```bash
+soit upgrade --check
+soit upgrade
+soit upgrade --dry-run
+soit upgrade --prerelease
+sudo soit upgrade
+```
+
+El alias `soit self-update` es equivalente. `soit update` sigue siendo el
+actualizador agregado de imágenes Docker; no cambia el binario.
+
+Variables: `GITHUB_TOKEN`/`SOIT_GITHUB_TOKEN` (rate limit),
+`SOIT_UPDATE_REPO` (`owner/name`) y `SOIT_UPDATE_API_URL` (GitHub Enterprise o
+tests).
 
 ## Notas de compatibilidad
 

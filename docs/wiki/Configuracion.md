@@ -45,9 +45,13 @@ Se leen aunque no exista `.env`, lo que permite CI sin secretos en disco.
 | `SOIT_PUBLIC_IP` | `--public-ip` | IP esperada en los chequeos DNS. |
 | `SOIT_ODOO_ADMIN_PASSWD` | `--admin-passwd` | `admin_passwd` de `instance create`. |
 | `SOIT_AUTH_PASSWORD` | `--auth-password` | Password de basic-auth de `service expose`. |
+| `GITHUB_TOKEN` / `SOIT_GITHUB_TOKEN` | — | Rate limit de la API de GitHub para `soit upgrade`. |
+| `SOIT_UPDATE_REPO` | — | Repositorio alternativo `owner/name` para `soit upgrade`. |
+| `SOIT_UPDATE_API_URL` | — | API alternativa de GitHub (Enterprise o tests). |
 
 ```bash
 SOIT_ROOT=/srv/odoo-infra SOIT_PUBLIC_IP=203.0.113.10 soit doctor
+GITHUB_TOKEN=ghp_... soit upgrade --check
 ```
 
 ## Flags globales

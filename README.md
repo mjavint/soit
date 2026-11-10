@@ -26,17 +26,51 @@ reloads.
 cd soit
 make build          # ./bin/soit
 make install        # $GOBIN/soit
+
+./bin/soit install  # copy the running binary to a directory on PATH
 ```
+
+`soit install` never downloads anything and never invokes sudo. It chooses
+`/usr/local/bin` for root when writable, and `~/.local/bin` (or `~/bin` when it
+is already on PATH) for other users. Use `--dir` to override the target. If the
+directory is not on PATH, the command prints the exact `export PATH=...` line.
+
+Precompiled binaries (Linux/macOS, amd64/arm64) are published from `v*` tags
+via goreleaser. The release archive contains `soit`, and `checksums.txt` is
+published next to it. There is no `curl | sh` bootstrap installer.
 
 Requires Go 1.27+ (the module pins `go 1.27.3`; older toolchains download it
 automatically when `GOTOOLCHAIN=auto`).
 
-Binarios precompilados (Linux/macOS, amd64/arm64) desde los tags `v*` vía
-goreleaser. La CI (`.github/workflows/ci.yml`) valida build, vet y tests en
-Linux y macOS.
-
 Runtime requirements: Docker with the Compose plugin. No `dig`, `date -d`,
 `xargs -r`, `tac` or `rsync` is needed.
+
+## Upgrade the binary
+
+`soit upgrade` updates the **binary** from GitHub Releases. It is separate from
+`soit update`, which updates Docker images for the infrastructure and stacks.
+
+```bash
+soit upgrade --check        # exit 3 when a newer stable release exists
+soit upgrade                # download, verify SHA-256, replace atomically
+soit upgrade --dry-run      # show the plan without touching the binary
+soit upgrade --prerelease   # include release candidates
+soit upgrade --version v0.1.0
+sudo soit upgrade           # when the binary lives in /usr/local/bin
+```
+
+Checksum verification is mandatory: a release without `checksums.txt`, or an
+asset whose SHA-256 does not match, is rejected. No downloaded code is executed
+and no shell installer is used. The running binary is resolved through symlinks
+and replaced with an atomic rename in the same directory.
+
+Optional environment variables:
+
+| Variable | Purpose |
+| --- | --- |
+| `GITHUB_TOKEN` / `SOIT_GITHUB_TOKEN` | Raise the GitHub API rate limit (public repos) or access a private fork. |
+| `SOIT_UPDATE_REPO` | Override the default repository `mjavint/soit` (format `owner/name`). |
+| `SOIT_UPDATE_API_URL` | Override the GitHub API base URL (GitHub Enterprise or tests). |
 
 ## Root discovery
 
@@ -113,6 +147,8 @@ soit config validate
 | `soit db list\|create\|drop` | Database management |
 | `soit db backup <db> --stack <name> [--format odoo\|custom]` | Database + filestore backup as an Odoo ZIP |
 | `soit db restore <backup.zip> --db <name> --stack <name>` | Streamed restore + filestore sync |
+| `soit install [--dir <dir>]` | Copy the running binary to a directory on PATH (no network, no sudo) |
+| `soit upgrade [--check] [--prerelease] [--version <tag>]` | Self-update the binary from GitHub Releases (alias `self-update`); `--check` exits 3 when an update exists |
 | `soit version` | Build information |
 
 Hidden aliases keep the legacy aggregated behavior (infra + stacks):
@@ -242,7 +278,7 @@ by `soit doctor` and can be removed once the new timer is installed.
 | 0 | Success (including “nothing to do”) |
 | 1 | Error |
 | 2 | Usage error |
-| 3 | Drift detected (`--check`) or `doctor --strict` warnings |
+| 3 | Drift detected (`--check`, `upgrade --check`) or `doctor --strict` warnings |
 
 ## Dry-run
 

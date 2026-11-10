@@ -4,6 +4,24 @@ Esta página resume los cambios de comportamiento y ergonomía más recientes.
 No sustituye al changelog de GitHub Releases; sirve para entender qué cambió
 en la operación diaria.
 
+## Instalación y autoactualización del binario
+
+- Nuevo `soit install [--dir <dir>]`: copia el binario en ejecución a un
+  directorio del `PATH`, sin red y sin `sudo`. Es idempotente y elige
+  `/usr/local/bin` para root o `~/.local/bin`/`~/bin` para usuarios normales.
+- Nuevo `soit upgrade` (alias `self-update`): descarga la última release
+  estable de GitHub, verifica el SHA-256 contra `checksums.txt` y reemplaza el
+  binario con un rename atómico.
+- `--check` sale con código 3 si hay actualización; `--dry-run` no descarga ni
+  escribe; `--prerelease` incluye release candidates; `--version` fija un tag.
+- `soit update` **no cambia**: sigue siendo el actualizador agregado de
+  imágenes Docker (infra + stacks). `soit infra update` y `soit stack update`
+  mantienen su ámbito.
+- No hay instalador `curl | sh`; la verificación de checksum es obligatoria.
+- La CI añade jobs `smoke` (instalación real en Linux/macOS) y `cross-build`
+  (linux/darwin × amd64/arm64), y el job de release verifica que los archivos
+  publicados contengan `soit` y que `checksums.txt` sea válido.
+
 ## Arquitectura por grupos y backups
 
 - Nuevo grupo `soit infra *` para la infraestructura (db, nginx, certbot):

@@ -57,26 +57,9 @@ Use --dry-run to print the plan without writing anything.`,
   soit --dry-run infra init ./odoo-infra`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			switch rt.Opts.Output {
-			case "", "table", "json", "plain":
-			default:
-				return ui.Exitf(ui.ExitUsage, "invalid --output %q (table|json|plain)", rt.Opts.Output)
+			if err := rt.initUI(); err != nil {
+				return err
 			}
-			switch rt.Opts.LogFormat {
-			case "", "text", "json":
-			default:
-				return ui.Exitf(ui.ExitUsage, "invalid --log-format %q (text|json)", rt.Opts.LogFormat)
-			}
-			color := !rt.Opts.NoColor && ui.ColorEnabled(os.Stdout)
-			rt.UI = ui.New(ui.Options{
-				Out:        os.Stdout,
-				Err:        os.Stderr,
-				Color:      color,
-				Quiet:      rt.Opts.Quiet,
-				Verbose:    rt.Opts.Verbose,
-				Format:     rt.Opts.LogFormat,
-				JSONOutput: rt.json(),
-			})
 			if err := naming.ProjectName(projectName); err != nil {
 				return ui.WithHints(err, "example: soit infra init --project-name acme")
 			}

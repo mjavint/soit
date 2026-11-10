@@ -35,11 +35,12 @@ type GlobalOptions struct {
 }
 
 type Runtime struct {
-	Opts   GlobalOptions
-	App    *app.App
-	UI     *ui.UI
-	lock   *infra.Lock
-	cancel context.CancelFunc
+	Opts    GlobalOptions
+	App     *app.App
+	UI      *ui.UI
+	version string
+	lock    *infra.Lock
+	cancel  context.CancelFunc
 }
 
 func (rt *Runtime) app() (*app.App, error) {
@@ -62,10 +63,9 @@ func (rt *Runtime) close() {
 	}
 }
 
-func (rt *Runtime) prepare(cmd *cobra.Command, _ []string) error {
-	if cmd.Annotations["soit/skip-prepare"] == "true" {
-		return nil
-	}
+// initUI validates output flags and creates the UI. Commands that skip the
+// infrastructure prepare step (install, upgrade, infra init) call it directly.
+func (rt *Runtime) initUI() error {
 	switch rt.Opts.Output {
 	case "", "table", "json", "plain":
 	default:
@@ -75,6 +75,28 @@ func (rt *Runtime) prepare(cmd *cobra.Command, _ []string) error {
 	case "", "text", "json":
 	default:
 		return ui.Exitf(ui.ExitUsage, "invalid --log-format %q (text|json)", rt.Opts.LogFormat)
+	}
+	if rt.UI == nil {
+		color := !rt.Opts.NoColor && ui.ColorEnabled(os.Stdout)
+		rt.UI = ui.New(ui.Options{
+			Out:        os.Stdout,
+			Err:        os.Stderr,
+			Color:      color,
+			Quiet:      rt.Opts.Quiet,
+			Verbose:    rt.Opts.Verbose,
+			Format:     rt.Opts.LogFormat,
+			JSONOutput: rt.json(),
+		})
+	}
+	return nil
+}
+
+func (rt *Runtime) prepare(cmd *cobra.Command, _ []string) error {
+	if cmd.Annotations["soit/skip-prepare"] == "true" {
+		return nil
+	}
+	if err := rt.initUI(); err != nil {
+		return err
 	}
 
 	layout, err := infra.Discover(rt.Opts.Root)
@@ -92,16 +114,6 @@ func (rt *Runtime) prepare(cmd *cobra.Command, _ []string) error {
 	// Compose must interpolate with the same file the tool read.
 	layout.EnvFile = cfg.EnvFile
 
-	color := !rt.Opts.NoColor && ui.ColorEnabled(os.Stdout)
-	rt.UI = ui.New(ui.Options{
-		Out:        os.Stdout,
-		Err:        os.Stderr,
-		Color:      color,
-		Quiet:      rt.Opts.Quiet,
-		Verbose:    rt.Opts.Verbose,
-		Format:     rt.Opts.LogFormat,
-		JSONOutput: rt.json(),
-	})
 	local := &runner.Local{DryRun: rt.Opts.DryRun, UI: rt.UI}
 	rt.App = app.New(cfg, layout, rt.UI, local, app.Options{
 		DryRun: rt.Opts.DryRun,
@@ -147,7 +159,7 @@ func skipPrepare(c *cobra.Command) *cobra.Command {
 // NewRootCmd builds the command tree. version, commit and date are injected at
 // build time through -ldflags.
 func NewRootCmd(version, commit, date string) *cobra.Command {
-	rt := &Runtime{}
+	rt := &Runtime{version: version}
 	root := &cobra.Command{
 		Use:           "soit",
 		Short:         "Secure Odoo Infra Tools",
@@ -200,17 +212,21 @@ func NewRootCmd(version, commit, date string) *cobra.Command {
 		rt.newCertCmd(),
 		rt.newServiceCmd(),
 		rt.newDBCmd(),
+		rt.newInstallCmd(),
+		rt.newUpgradeCmd(),
 	)
 	groups := map[string]string{
 		"doctor":   "start",
 		"config":   "start",
 		"backup":   "start",
+		"install":  "start",
 		"infra":    "infra",
 		"stack":    "infra",
 		"instance": "instances",
 		"service":  "instances",
 		"cert":     "data",
 		"db":       "data",
+		"upgrade":  "meta",
 		"version":  "meta",
 	}
 	for _, c := range root.Commands() {

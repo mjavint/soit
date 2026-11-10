@@ -173,7 +173,20 @@ SOIT_ROOT=/srv/odoo-infra soit doctor
 
 ## ¿Cómo actualizo SOIT?
 
-Descarga el binario nuevo y reemplaza el anterior:
+El binario se actualiza con `soit upgrade` (verifica el SHA-256 de la release
+y reemplaza el ejecutable de forma atómica):
+
+```bash
+soit upgrade --check        # exit 3 si hay una versión nueva
+soit upgrade                # estable
+sudo soit upgrade           # si está en /usr/local/bin
+soit version
+```
+
+`soit upgrade` actualiza **solo el binario**. Las imágenes Docker se actualizan
+con `soit update`, `soit infra update` o `soit stack update`.
+
+También puedes descargar el `tar.gz` y reemplazar el binario manualmente:
 
 ```bash
 tar -xzf soit_<version>_<os>_<arch>.tar.gz

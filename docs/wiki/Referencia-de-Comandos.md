@@ -17,11 +17,11 @@ resume qué hace cada comando y cuándo usarlo.
 
 | Grupo | Comandos | Para qué |
 | --- | --- | --- |
-| `start` | `doctor`, `config` | Diagnóstico y configuración inicial. |
+| `start` | `doctor`, `config`, `install` | Diagnóstico, configuración inicial e instalación del binario. |
 | `infra` | `stack` | Infraestructura Docker y stacks Odoo. |
 | `instances` | `instance`, `service` | Instancias Odoo y sitios nginx genéricos. |
 | `data` | `cert`, `db` | Certificados y PostgreSQL. |
-| `meta` | `version`, `completion`, `help` | Versión, autocompletado y ayuda. |
+| `meta` | `version`, `upgrade`, `completion`, `help` | Versión, actualización del binario, autocompletado y ayuda. |
 
 ## Diagnóstico y configuración
 
@@ -202,6 +202,28 @@ soit db restore dbs/backup.zip --db ydr_prod --on-exists=replace --yes
 
 Detalle: [Bases de datos y restore](Bases-de-Datos-y-Restore).
 
+## Instalación y actualización del binario
+
+| Comando | Qué hace |
+| --- | --- |
+| `soit install [--dir <dir>]` | Copia el binario en ejecución a un directorio del `PATH`; sin red ni `sudo`. |
+| `soit upgrade` (alias `self-update`) | Actualiza el binario desde GitHub Releases, verificando SHA-256. |
+| `soit upgrade --check` | Informa si hay actualización; exit 3 si la hay. |
+| `soit upgrade --prerelease` | Incluye release candidates. |
+| `soit upgrade --version <tag>` | Fija una release concreta (`0.1.0` o `v0.1.0`). |
+
+```bash
+./bin/soit install
+soit install --dir ~/.local/bin
+soit upgrade --check
+soit upgrade
+soit upgrade --prerelease
+sudo soit upgrade
+```
+
+`soit upgrade` **no** actualiza imágenes Docker: para eso están `soit update`,
+`soit infra update` y `soit stack update`.
+
 ## Miscelánea
 
 | Comando | Qué hace |
@@ -224,6 +246,7 @@ legacy. Son comandos ocultos en `--help`:
 | `soit health` / `logs` / `pull` / `update` / `build` | agregado infra + stacks |
 | `soit list` / `ls` / `exec` | `soit stack list` / `soit stack exec` |
 | `soit certs` | `soit cert list` |
+| `soit self-update` | `soit upgrade` (solo el binario) |
 
 ## Flags globales
 
@@ -240,7 +263,7 @@ Detalle y precedencia: [Configuración](Configuracion).
 | `0` | Éxito, incluido “nada que hacer”. |
 | `1` | Error de ejecución. |
 | `2` | Error de uso. |
-| `3` | Deriva detectada (`--check` o `doctor --strict`). |
+| `3` | Deriva detectada (`--check`, `upgrade --check` o `doctor --strict`). |
 
 ## Chuleta
 
@@ -276,4 +299,9 @@ soit backup --no-secrets
 # TLS
 soit cert status --check
 sudo soit cert install-timer
+
+# Binario
+soit install
+soit upgrade --check
+soit upgrade
 ```

@@ -22,6 +22,7 @@ cmd/soit
             ├── internal/database   psql/pg_restore/pg_dump
             ├── internal/backup     ZIP de BD + filestore e infra/stacks
             ├── internal/restore    ZIP, dump, filestore
+            ├── internal/selfupdate GitHub Releases, checksum, reemplazo atómico
               ├── internal/filestore  copia tipo rsync, ownership
               ├── internal/fileutil   escrituras atómicas, marcadores, backups
               ├── internal/templates  plantillas embebidas
