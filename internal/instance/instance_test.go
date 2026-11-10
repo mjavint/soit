@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ydrsoluciones/soit/internal/infra"
-	"github.com/ydrsoluciones/soit/internal/runner"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/infra"
+	"github.com/mjavint/soit/internal/runner"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 func TestCreateRequiresOdooVersion(t *testing.T) {

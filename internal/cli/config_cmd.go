@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 type configView struct {

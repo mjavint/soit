@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ydrsoluciones/soit/internal/runner"
+	"github.com/mjavint/soit/internal/runner"
 )
 
 type Stats struct {

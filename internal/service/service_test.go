@@ -11,9 +11,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/ydrsoluciones/soit/internal/fileutil"
-	"github.com/ydrsoluciones/soit/internal/infra"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/fileutil"
+	"github.com/mjavint/soit/internal/infra"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 func testDeps(t *testing.T) Deps {

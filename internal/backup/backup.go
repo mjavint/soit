@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ydrsoluciones/soit/internal/config"
-	"github.com/ydrsoluciones/soit/internal/database"
-	"github.com/ydrsoluciones/soit/internal/infra"
-	"github.com/ydrsoluciones/soit/internal/naming"
-	"github.com/ydrsoluciones/soit/internal/runner"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/config"
+	"github.com/mjavint/soit/internal/database"
+	"github.com/mjavint/soit/internal/infra"
+	"github.com/mjavint/soit/internal/naming"
+	"github.com/mjavint/soit/internal/runner"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 type Deps struct {

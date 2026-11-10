@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 // maxTailBytes bounds the output kept for streamed commands. It is enough to

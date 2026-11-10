@@ -14,7 +14,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ydrsoluciones/soit/internal/naming"
+	"github.com/mjavint/soit/internal/naming"
 )
 
 var ErrNoEnvFile = errors.New("env file not found")

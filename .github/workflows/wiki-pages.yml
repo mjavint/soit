@@ -1,4 +1,4 @@
-name: wiki-pages
+name: docs-build
 
 on:
   push:
@@ -6,27 +6,24 @@ on:
     paths:
       - "docs/wiki/**"
       - ".github/workflows/wiki-pages.yml"
+  pull_request:
+    paths:
+      - "docs/wiki/**"
+      - ".github/workflows/wiki-pages.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: wiki-pages
-  cancel-in-progress: false
+  group: docs-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  deploy:
-    if: github.event.repository.fork == false
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
       - uses: actions/jekyll-build-pages@v1
         with:
           source: ./docs/wiki
@@ -38,6 +35,5 @@ jobs:
         run: |
           sudo npx --yes pagefind@1.6.0 --site _site
           sudo chown -R "$(id -u):$(id -g)" _site
-      - uses: actions/upload-pages-artifact@v3
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Verify search index
+        run: test -f _site/pagefind/pagefind.js

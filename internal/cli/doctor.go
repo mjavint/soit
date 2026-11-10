@@ -12,9 +12,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ydrsoluciones/soit/internal/app"
-	"github.com/ydrsoluciones/soit/internal/runner"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/app"
+	"github.com/mjavint/soit/internal/runner"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 type diagnostic struct {

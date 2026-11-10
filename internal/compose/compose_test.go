@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ydrsoluciones/soit/internal/runner"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/runner"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 type fakeRunner struct {

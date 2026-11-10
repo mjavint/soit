@@ -18,3 +18,4 @@ _site/
 
 # macOS
 .DS_Store
+dist-split/

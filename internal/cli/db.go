@@ -5,11 +5,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ydrsoluciones/soit/internal/app"
-	"github.com/ydrsoluciones/soit/internal/backup"
-	"github.com/ydrsoluciones/soit/internal/naming"
-	"github.com/ydrsoluciones/soit/internal/restore"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/app"
+	"github.com/mjavint/soit/internal/backup"
+	"github.com/mjavint/soit/internal/naming"
+	"github.com/mjavint/soit/internal/restore"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 func (rt *Runtime) restoreDeps(a *app.App) restore.Deps {

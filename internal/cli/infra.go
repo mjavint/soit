@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ydrsoluciones/soit/internal/compose"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/compose"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 func (rt *Runtime) newInfraCmd() *cobra.Command {

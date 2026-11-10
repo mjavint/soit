@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ydrsoluciones/soit/internal/naming"
+	"github.com/mjavint/soit/internal/naming"
 )
 
 const (

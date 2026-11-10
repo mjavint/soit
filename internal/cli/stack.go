@@ -13,11 +13,11 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/ydrsoluciones/soit/internal/app"
-	"github.com/ydrsoluciones/soit/internal/compose"
-	"github.com/ydrsoluciones/soit/internal/fileutil"
-	"github.com/ydrsoluciones/soit/internal/infra"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/app"
+	"github.com/mjavint/soit/internal/compose"
+	"github.com/mjavint/soit/internal/fileutil"
+	"github.com/mjavint/soit/internal/infra"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 func (rt *Runtime) newStackCmd() *cobra.Command {

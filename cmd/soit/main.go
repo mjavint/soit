@@ -7,8 +7,8 @@ import (
 	"runtime/debug"
 	"strings"
 
-	"github.com/ydrsoluciones/soit/internal/cli"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/cli"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 // Injected with -ldflags "-X main.version=... -X main.commit=... -X main.date=...".

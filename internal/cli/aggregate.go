@@ -8,8 +8,8 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/ydrsoluciones/soit/internal/compose"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/compose"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 // Root aliases are hidden migration aliases. They keep the legacy aggregated

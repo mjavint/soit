@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ydrsoluciones/soit/internal/app"
-	"github.com/ydrsoluciones/soit/internal/backup"
+	"github.com/mjavint/soit/internal/app"
+	"github.com/mjavint/soit/internal/backup"
 )
 
 func (rt *Runtime) backupDeps(a *app.App) backup.Deps {

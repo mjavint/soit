@@ -10,11 +10,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ydrsoluciones/soit/internal/app"
-	"github.com/ydrsoluciones/soit/internal/certs"
-	"github.com/ydrsoluciones/soit/internal/fileutil"
-	"github.com/ydrsoluciones/soit/internal/templates"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/app"
+	"github.com/mjavint/soit/internal/certs"
+	"github.com/mjavint/soit/internal/fileutil"
+	"github.com/mjavint/soit/internal/templates"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 func (rt *Runtime) newCertCmd() *cobra.Command {

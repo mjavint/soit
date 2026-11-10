@@ -15,16 +15,16 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/ydrsoluciones/soit/internal/certs"
-	"github.com/ydrsoluciones/soit/internal/compose"
-	"github.com/ydrsoluciones/soit/internal/config"
-	"github.com/ydrsoluciones/soit/internal/dns"
-	"github.com/ydrsoluciones/soit/internal/fileutil"
-	"github.com/ydrsoluciones/soit/internal/infra"
-	"github.com/ydrsoluciones/soit/internal/naming"
-	"github.com/ydrsoluciones/soit/internal/nginx"
-	"github.com/ydrsoluciones/soit/internal/templates"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/certs"
+	"github.com/mjavint/soit/internal/compose"
+	"github.com/mjavint/soit/internal/config"
+	"github.com/mjavint/soit/internal/dns"
+	"github.com/mjavint/soit/internal/fileutil"
+	"github.com/mjavint/soit/internal/infra"
+	"github.com/mjavint/soit/internal/naming"
+	"github.com/mjavint/soit/internal/nginx"
+	"github.com/mjavint/soit/internal/templates"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 type Deps struct {

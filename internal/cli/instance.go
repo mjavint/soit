@@ -6,9 +6,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ydrsoluciones/soit/internal/app"
-	"github.com/ydrsoluciones/soit/internal/instance"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/app"
+	"github.com/mjavint/soit/internal/instance"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 func (rt *Runtime) instanceDeps(a *app.App) instance.Deps {

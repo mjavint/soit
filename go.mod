@@ -1,4 +1,4 @@
-module github.com/ydrsoluciones/soit
+module github.com/mjavint/soit
 
 go 1.27.3
 

@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/ydrsoluciones/soit/internal/selfupdate"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/selfupdate"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 func fakeUpgradeServer(t *testing.T, tag string) *httptest.Server {

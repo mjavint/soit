@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ydrsoluciones/soit/internal/infra"
+	"github.com/mjavint/soit/internal/infra"
 )
 
 func writeTestFile(t *testing.T, path, content string) {

@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ydrsoluciones/soit/internal/selfupdate"
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/selfupdate"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 func (rt *Runtime) newUpgradeCmd() *cobra.Command {

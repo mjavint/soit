@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ydrsoluciones/soit/internal/ui"
+	"github.com/mjavint/soit/internal/ui"
 )
 
 func TestDryRunDoesNotExecute(t *testing.T) {
