@@ -931,7 +931,7 @@ Actualiza **el binario** desde GitHub Releases. No es lo mismo que
 de imágenes por ámbito.
 
 Por defecto usa la última release **estable**. El asset se elige por
-`runtime.GOOS`/`GOARCH` (`soit_<version>_<os>_<arch>.tar.gz`), se verifica
+`runtime.GOOS`/`GOARCH` (`.tar.gz` en Unix, `.zip` en Windows), se verifica
 obligatoriamente contra `checksums.txt` y se reemplaza el binario con un
 rename atómico en el mismo directorio. Si el binario es un symlink, se
 reemplaza el destino y se conserva el enlace.

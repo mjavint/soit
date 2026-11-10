@@ -230,9 +230,10 @@ func (c *Client) ReleaseByTag(ctx context.Context, tag string) (Release, error) 
 	return Release{}, firstErr
 }
 
-// SelectAsset picks the tar.gz that matches the requested platform. The
-// expected GoReleaser name is soit_<version>_<os>_<arch>.tar.gz; a suffix
-// match keeps older naming schemes working when there is a single candidate.
+// SelectAsset picks the archive that matches the requested platform. The
+// expected GoReleaser name is soit_<version>_<os>_<arch>.tar.gz for Unix and
+// soit_<version>_<os>_<arch>.zip for Windows. Suffix matching keeps older
+// naming schemes working when there is a single candidate.
 func SelectAsset(rel Release, goos, goarch string) (Asset, error) {
 	version := NormalizeVersion(rel.TagName)
 	if version == "" {
@@ -241,27 +242,42 @@ func SelectAsset(rel Release, goos, goarch string) (Asset, error) {
 	if version == "" {
 		return Asset{}, fmt.Errorf("release has no tag or name")
 	}
-	want := fmt.Sprintf("soit_%s_%s_%s.tar.gz", version, goos, goarch)
-	for _, asset := range rel.Assets {
-		if asset.Name == want {
-			return asset, nil
+
+	exts := assetExtensions(goos)
+	for _, ext := range exts {
+		want := fmt.Sprintf("soit_%s_%s_%s%s", version, goos, goarch, ext)
+		for _, asset := range rel.Assets {
+			if asset.Name == want {
+				return asset, nil
+			}
 		}
 	}
 
-	suffix := fmt.Sprintf("_%s_%s.tar.gz", goos, goarch)
 	var matches []Asset
-	for _, asset := range rel.Assets {
-		if strings.HasPrefix(asset.Name, "soit_") && strings.HasSuffix(asset.Name, suffix) {
-			matches = append(matches, asset)
+	for _, ext := range exts {
+		suffix := fmt.Sprintf("_%s_%s%s", goos, goarch, ext)
+		for _, asset := range rel.Assets {
+			if strings.HasPrefix(asset.Name, "soit_") && strings.HasSuffix(asset.Name, suffix) {
+				matches = append(matches, asset)
+			}
+		}
+		if len(matches) == 1 {
+			return matches[0], nil
+		}
+		if len(matches) > 1 {
+			want := fmt.Sprintf("soit_%s_%s_%s%s", version, goos, goarch, ext)
+			return Asset{}, fmt.Errorf("release %s has multiple assets for %s/%s; expected %s", rel.TagName, goos, goarch, want)
 		}
 	}
-	if len(matches) == 1 {
-		return matches[0], nil
-	}
-	if len(matches) > 1 {
-		return Asset{}, fmt.Errorf("release %s has multiple assets for %s/%s; expected %s", rel.TagName, goos, goarch, want)
-	}
+	want := fmt.Sprintf("soit_%s_%s_%s%s", version, goos, goarch, exts[0])
 	return Asset{}, fmt.Errorf("release %s has no asset %s (available: %s)", rel.TagName, want, assetNames(rel.Assets))
+}
+
+func assetExtensions(goos string) []string {
+	if goos == "windows" {
+		return []string{".zip", ".tar.gz"}
+	}
+	return []string{".tar.gz", ".zip"}
 }
 
 // FindAsset returns the asset with the exact name.

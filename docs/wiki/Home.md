@@ -110,9 +110,9 @@ que explica cada comando, sus requisitos y cómo comprobar el resultado.
 
 ## Plataformas soportadas
 
-- Linux y macOS, `amd64` y `arm64`.
+- Binarios publicados para Linux, macOS y Windows (`amd64` y `arm64`).
 - Docker Engine o Docker Desktop con el plugin `docker compose`.
-- Windows no se publica en releases ni se prueba en CI.
+- Linux/macOS son las plataformas objetivo para operar la infraestructura; en Windows el binario está disponible para instalación/actualización y uso en entornos compatibles (p. ej. Docker Desktop/WSL2).
 - No hacen falta `dig`, `date -d`, `xargs -r`, `tac` ni `rsync`.
 
 ## Fuentes de verdad

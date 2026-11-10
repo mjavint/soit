@@ -217,12 +217,20 @@ soit version
 ```
 
 `soit upgrade` verifica el SHA-256 de la release y reemplaza el ejecutable de
-forma atómica. También puedes descargar el `tar.gz` y reemplazar el binario
-manualmente:
+forma atómica. También puedes reemplazar el binario manualmente desde el
+archivo de la release (`.tar.gz` en Linux/macOS, `.zip` en Windows):
 
 ```bash
+# Linux/macOS
 tar -xzf soit_<version>_<os>_<arch>.tar.gz
 sudo install -m 0755 soit /usr/local/bin/soit
+soit version
+```
+
+```powershell
+# Windows (PowerShell)
+Expand-Archive .\soit_<version>_windows_<arch>.zip -DestinationPath .\soit-bin -Force
+.\soit-bin\soit.exe install
 soit version
 ```
 
@@ -231,8 +239,7 @@ notas de release antes de actualizar en producción.
 
 ## ¿Funciona en Windows?
 
-No está soportado. El código fuente puede compilar, pero no hay binarios ni
-CI para Windows. Usa Linux o macOS, o un contenedor Linux.
+Se publican binarios para Windows (`amd64`/`arm64`) y `soit install` / `soit upgrade` funcionan en Windows. La operación de infraestructura de SOIT (Docker Compose, nginx, certbot, PostgreSQL, certificados) está orientada principalmente a hosts Linux/macOS; en Windows puede usarse en entornos compatibles (por ejemplo Docker Desktop/WSL2) según tu configuración.
 
 ## ¿Cómo reporto un bug?
 

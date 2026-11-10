@@ -77,6 +77,10 @@ jobs:
             goarch: amd64
           - goos: darwin
             goarch: arm64
+          - goos: windows
+            goarch: amd64
+          - goos: windows
+            goarch: arm64
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -148,8 +152,11 @@ jobs:
       - name: Verify release artifacts
         shell: bash
         run: |
+          set -euo pipefail
           test -f dist/checksums.txt
           tar -tzf dist/soit_*_linux_amd64.tar.gz | grep -qx soit
           tar -tzf dist/soit_*_darwin_arm64.tar.gz | grep -qx soit
+          python3 -m zipfile -l dist/soit_*_windows_amd64.zip | grep -q 'soit.exe'
+          python3 -m zipfile -l dist/soit_*_windows_arm64.zip | grep -q 'soit.exe'
           cd dist
           sha256sum -c checksums.txt --ignore-missing

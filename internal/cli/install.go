@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -20,15 +21,16 @@ func (rt *Runtime) newInstallCmd() *cobra.Command {
 
 The command never downloads anything and never calls sudo. By default it
 chooses /usr/local/bin for root when writable, and ~/.local/bin (or ~/bin when
-it is already on PATH) for other users. Use --dir to choose the directory.
+it is already on PATH) for Unix users. On Windows it defaults to
+%LOCALAPPDATA%\Programs\soit. Use --dir to choose the directory.
 
 An existing regular file is replaced atomically; symlinks and other
 non-regular targets require --force. Re-running the command with the same
 binary is a no-op.`,
 		Example: `  soit install
   soit install --dir ~/.local/bin
-  soit install --dir /usr/local/bin
-  soit --dry-run install --dir ~/.local/bin`,
+  soit install --dir %LOCALAPPDATA%\Programs\soit
+  soit --dry-run install`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := rt.initUI(); err != nil {
@@ -41,8 +43,12 @@ binary is a no-op.`,
 			})
 			if err != nil {
 				hints := []string{
-					"choose a user-writable directory: soit install --dir ~/.local/bin",
-					"for a system directory, retry with: sudo soit install",
+					"choose a user-writable directory with: soit install --dir <path>",
+				}
+				if runtime.GOOS == "windows" {
+					hints = append(hints, "on Windows try: soit install --dir %LOCALAPPDATA%\\Programs\\soit")
+				} else {
+					hints = append(hints, "for a system directory, retry with: sudo soit install")
 				}
 				if errors.Is(err, os.ErrPermission) {
 					hints = append([]string{"the target directory is not writable"}, hints...)
@@ -66,7 +72,9 @@ binary is a no-op.`,
 			}
 			if !result.InPath {
 				rt.UI.Hint("add %s to PATH: %s", result.Dir, selfupdate.PATHHint(result.Dir))
-				rt.UI.Hint("add that line to ~/.zshrc or ~/.bashrc, then restart the shell")
+				if runtime.GOOS != "windows" {
+					rt.UI.Hint("add that line to ~/.zshrc or ~/.bashrc, then restart the shell")
+				}
 			}
 			return nil
 		},

@@ -135,11 +135,9 @@ Guía: [Referencia de comandos](Referencia-de-Comandos).
 
 ## Releases y CI
 
-- Se eliminó Windows de GoReleaser y de la matriz de CI.
-- Plataformas publicadas: Linux/macOS × amd64/arm64.
+- Plataformas publicadas: Linux/macOS × amd64/arm64 en `.tar.gz` y Windows × amd64/arm64 en `.zip` (binario `soit.exe`).
 - Se corrigió la configuración de GoReleaser v2 (sin `format_overrides` v1).
-- La CI valida `go build`, `go vet` y `go test -race` en Ubuntu y macOS, más
-  `govulncheck`.
+- La CI valida `go build`, `go vet` y `go test -race` en Ubuntu y macOS, cross-build para Linux/macOS/Windows, más `govulncheck` y verificación de artefactos de release.
 
 Guía: [CI y releases](CI-y-Releases).
 

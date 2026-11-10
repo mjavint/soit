@@ -10,7 +10,7 @@
 
 | Necesitas | Detalle |
 | --- | --- |
-| Sistema operativo | Linux o macOS (`amd64` o `arm64`). Windows no está soportado. |
+| Sistema operativo | Linux, macOS o Windows (`amd64` o `arm64`). La operación de infraestructura está orientada a Linux/macOS. |
 | Docker | Docker Engine o Docker Desktop con el plugin `docker compose`. |
 | Dominio | Un FQDN que apunte al servidor, por ejemplo `odoo18.example.com`. |
 | Puertos | `80` y `443` libres si vas a emitir un certificado con HTTP-01. |
@@ -40,19 +40,37 @@ soit_<version>_linux_amd64.tar.gz
 soit_<version>_linux_arm64.tar.gz
 soit_<version>_darwin_amd64.tar.gz
 soit_<version>_darwin_arm64.tar.gz
+soit_<version>_windows_amd64.zip
+soit_<version>_windows_arm64.zip
 checksums.txt
 ```
 
-Verifica el checksum, extrae el binario y cópialo a un directorio del `PATH`:
+Verifica el checksum, extrae el binario y cópialo a un directorio del `PATH`.
+
+**Linux:**
 
 ```bash
 sha256sum -c checksums.txt --ignore-missing
+tar -xzf soit_<version>_linux_amd64.tar.gz
+sudo install -m 0755 soit /usr/local/bin/soit
+```
+
+**macOS:**
+
+```bash
+shasum -a 256 -c checksums.txt --ignore-missing
 tar -xzf soit_<version>_darwin_arm64.tar.gz
 sudo install -m 0755 soit /usr/local/bin/soit
 ```
 
-En macOS puedes usar `shasum -a 256 -c checksums.txt --ignore-missing` en
-lugar de `sha256sum`.
+**Windows (PowerShell):**
+
+```powershell
+$expected = (Select-String -Path .\checksums.txt -Pattern "soit_<version>_windows_amd64.zip").Line.Split(" ")[0]
+if ((Get-FileHash .\soit_<version>_windows_amd64.zip -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "checksum mismatch" }
+Expand-Archive .\soit_<version>_windows_amd64.zip -DestinationPath .\soit-bin -Force
+# Mueve soit.exe a un directorio en PATH, o ejecuta: .\soit-bin\soit.exe install
+```
 
 ### Opción B: desde fuente
 
@@ -64,16 +82,18 @@ make build          # genera ./bin/soit
 ./bin/soit install  # copia el binario a un directorio del PATH
 ```
 
-`soit install` no usa red ni `sudo`. Como root prefiere `/usr/local/bin` si es
-escribible; como usuario normal prefiere `~/.local/bin` o `~/bin` si ya están
-en `PATH`. Si el directorio elegido no está en `PATH`, imprime la línea exacta
-que debes exportar.
+`soit install` no usa red ni `sudo`. En Linux/macOS, como root prefiere
+`/usr/local/bin` si es escribible; como usuario normal prefiere `~/.local/bin`
+o `~/bin` si ya están en `PATH`. En Windows usa por defecto
+`%LOCALAPPDATA%\Programs\soit`. Si el directorio elegido no está en `PATH`,
+imprime la indicación para añadirlo.
 
 También puedes elegir el destino:
 
 ```bash
 soit install --dir ~/.local/bin
 sudo soit install --dir /usr/local/bin
+soit install --dir %LOCALAPPDATA%\Programs\soit
 ```
 
 ### Verifica la instalación

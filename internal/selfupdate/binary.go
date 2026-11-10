@@ -6,10 +6,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
 const BinaryName = "soit"
+
+// InstalledBinaryName returns the executable file name for the current OS.
+func InstalledBinaryName() string {
+	if runtime.GOOS == "windows" {
+		return BinaryName + ".exe"
+	}
+	return BinaryName
+}
 
 // ResolveExecutable returns the real path of the running binary, following
 // symlinks so an upgrade replaces the file instead of the link.
@@ -159,7 +168,7 @@ func Install(opts InstallOptions) (InstallResult, error) {
 	if err != nil {
 		return InstallResult{}, fmt.Errorf("resolve target directory %s: %w", dir, err)
 	}
-	target := filepath.Join(dir, BinaryName)
+	target := filepath.Join(dir, InstalledBinaryName())
 	result := InstallResult{
 		Source: source,
 		Dir:    dir,
@@ -227,10 +236,18 @@ func Install(opts InstallOptions) (InstallResult, error) {
 }
 
 // DefaultInstallDir picks a writable directory that is likely on PATH.
-//
-// Root prefers /usr/local/bin. Other users prefer ~/.local/bin or ~/bin when
-// one of them is already on PATH, and fall back to ~/.local/bin.
 func DefaultInstallDir() (string, error) {
+	if runtime.GOOS == "windows" {
+		if localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); localAppData != "" {
+			return filepath.Join(localAppData, "Programs", "soit"), nil
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("determine home directory: %w", err)
+		}
+		return filepath.Join(home, "bin"), nil
+	}
+
 	if os.Geteuid() == 0 && canWriteDir("/usr/local/bin") {
 		return "/usr/local/bin", nil
 	}
@@ -252,8 +269,11 @@ func DefaultInstallDir() (string, error) {
 	return localBin, nil
 }
 
-// PATHHint returns a shell line that adds dir to PATH.
+// PATHHint returns a command or shell line that adds dir to PATH.
 func PATHHint(dir string) string {
+	if runtime.GOOS == "windows" {
+		return fmt.Sprintf(`PowerShell: $p=[Environment]::GetEnvironmentVariable('Path','User'); if($p -notlike '*%s*'){[Environment]::SetEnvironmentVariable('Path',"$p;%s",'User')}`, dir, dir)
+	}
 	return fmt.Sprintf("export PATH=%q:$PATH", dir)
 }
 

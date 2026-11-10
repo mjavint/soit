@@ -222,7 +222,7 @@ Las pruebas cubren, entre otras cosas:
 | Hints en errores | El operador ve el siguiente paso sin buscar documentación. |
 | Logs de Odoo a stdout | `soit stack logs` es el punto único de logs de stacks; `soit infra logs` para infra. |
 | Init con `--logfile=/dev/stderr` | Capturar la excepción real de Odoo. |
-| Linux/macOS only | Evitar releases Windows sin soporte real. |
+| Multiplataforma (Linux/macOS/Windows) | Binarios y auto-actualización en las tres plataformas; operación de infraestructura orientada a hosts compatibles. |
 
 ## Ver también
 

@@ -35,15 +35,19 @@ make install        # $GOBIN/soit
 is already on PATH) for other users. Use `--dir` to override the target. If the
 directory is not on PATH, the command prints the exact `export PATH=...` line.
 
-Precompiled binaries (Linux/macOS, amd64/arm64) are published from `v*` tags
-via goreleaser. The release archive contains `soit`, and `checksums.txt` is
-published next to it. There is no `curl | sh` bootstrap installer.
+Precompiled binaries (Linux, macOS y Windows, amd64/arm64) are published from `v*` tags
+via goreleaser. Los archivos son `.tar.gz` en Linux/macOS y `.zip` en Windows,
+cada uno con el binario (`soit` o `soit.exe`) en la raíz, junto a `checksums.txt`.
+No hay instalador `curl | sh`.
 
 Requires Go 1.27+ (the module pins `go 1.27.3`; older toolchains download it
 automatically when `GOTOOLCHAIN=auto`).
 
 Runtime requirements: Docker with the Compose plugin. No `dig`, `date -d`,
-`xargs -r`, `tac` or `rsync` is needed.
+`xargs -r`, `tac` or `rsync` is needed. La operación de infraestructura (stacks,
+nginx, certbot, PostgreSQL) está orientada a hosts Linux/macOS con Docker;
+en Windows se soporta el binario/instalación/actualización y su uso en entornos
+compatibles (p. ej. Docker Desktop/WSL2).
 
 ## Upgrade the binary
 

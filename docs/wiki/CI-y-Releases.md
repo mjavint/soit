@@ -1,7 +1,6 @@
 # CI y releases
 
-SOIT se distribuye como binario único para Linux y macOS. Windows no se
-compila en CI ni se publica en releases.
+SOIT se distribuye como binario único para Linux, macOS y Windows. La operación de la infraestructura sigue orientada a hosts Linux/macOS, pero se publican binarios y se valida compilación para Windows.
 
 ## Plataformas soportadas
 
@@ -9,7 +8,7 @@ compila en CI ni se publica en releases.
 | --- | --- | --- |
 | Linux | `amd64`, `arm64` | Soportado y publicado. |
 | macOS | `amd64`, `arm64` | Soportado y publicado. |
-| Windows | — | **No soportado** en CI/releases. El código fuente puede compilar, pero no hay binarios ni pruebas. |
+| Windows | `amd64`, `arm64` | Binarios publicados (`.zip`, `soit.exe`). Instalación/actualización soportadas; la operación de infraestructura depende de un entorno compatible (p. ej. Docker Desktop/WSL2). |
 
 Los binarios se construyen con `CGO_ENABLED=0`, `-trimpath` y `-s -w`.
 
@@ -43,7 +42,7 @@ La versión de Go se toma de `go.mod` (`go 1.27.3`). `actions/setup-go` con
 
 ### Job `smoke`
 
-Matriz Linux/macOS. Compila con `-ldflags` (versión, commit y fecha), instala
+Matriz Linux/macOS (smoke en Unix). Compila con `-ldflags` (versión, commit y fecha), instala
 el binario en un directorio temporal y comprueba:
 
 ```bash
@@ -60,10 +59,9 @@ que los comandos nuevos están registrados en el árbol de Cobra.
 
 ### Job `cross-build`
 
-Compila `linux/amd64`, `linux/arm64`, `darwin/amd64` y `darwin/arm64` con
+Compila `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, `windows/amd64` y `windows/arm64` con
 `CGO_ENABLED=0`. Es la misma matriz que publica GoReleaser y detecta imports
-específicos de plataforma (por ejemplo, `syscall.Stat_t` en el reemplazo
-atómico del binario).
+específicos de plataforma (locks, permisos, reemplazo atómico, rutas).
 
 ### Job `vuln`
 
@@ -87,9 +85,7 @@ permissions:
 
 Usa `goreleaser/goreleaser-action@v6` con `release --clean` y
 `GITHUB_TOKEN`. Después verifica que `dist/checksums.txt` exista, que los
-archivos `tar.gz` contengan el binario `soit` en la raíz y que
-`sha256sum -c checksums.txt --ignore-missing` pase. Esto protege el contrato
-que consume `soit upgrade`.
+archivos contengan el binario esperado (`soit` en `.tar.gz`, `soit.exe` en `.zip`) y que `sha256sum -c checksums.txt --ignore-missing` pase. Esto protege el contrato que consume `soit upgrade`.
 
 ## GoReleaser
 
@@ -97,8 +93,8 @@ que consume `soit upgrade`.
 
 - `project_name: soit`
 - `before.hooks`: `go mod tidy`, `go test ./...`
-- `builds`: `linux`/`darwin` × `amd64`/`arm64`
-- `archives`: `tar.gz` con `README.md`, `USAGE.md`, `Makefile`
+- `builds`: `linux`/`darwin`/`windows` × `amd64`/`arm64`
+- `archives`: `.tar.gz` en Linux/macOS y `.zip` en Windows, con solo el binario en la raíz
 - `checksum`: `checksums.txt` (SHA-256)
 - `snapshot.version_template`: `{{ incpatch .Version }}-next`
 - `changelog`: excluye `docs:`, `test:`, `chore:`
@@ -111,6 +107,8 @@ soit_<version>_linux_amd64.tar.gz
 soit_<version>_linux_arm64.tar.gz
 soit_<version>_darwin_amd64.tar.gz
 soit_<version>_darwin_arm64.tar.gz
+soit_<version>_windows_amd64.zip
+soit_<version>_windows_arm64.zip
 checksums.txt
 ```
 
@@ -190,13 +188,18 @@ tag nuevo.
 ## Instalar desde un release
 
 ```bash
+# Linux/macOS
 sha256sum -c checksums.txt --ignore-missing
 tar -xzf soit_<version>_<os>_<arch>.tar.gz
+
+# Windows (PowerShell)
+# Get-FileHash .\soit_<version>_windows_<arch>.zip -Algorithm SHA256
+# Expand-Archive .\soit_<version>_windows_<arch>.zip -DestinationPath .\soit-bin
 sudo install -m 0755 soit /usr/local/bin/soit
 soit version
 ```
 
-En macOS usa `shasum -a 256`.
+En macOS usa `shasum -a 256`. En Windows usa `Get-FileHash` en PowerShell.
 
 También puedes extraer el binario y usar el propio SOIT para instalarlo:
 
@@ -211,9 +214,9 @@ tar -xzf soit_<version>_<os>_<arch>.tar.gz
 
 1. Resuelve la última release estable (`/releases/latest`) o la indicada con
    `--version`; `--prerelease` usa la lista de releases.
-2. Elige `soit_<version>_<os>_<arch>.tar.gz` según `runtime.GOOS/GOARCH`.
+2. Elige el archivo según `runtime.GOOS/GOARCH` (`.tar.gz` en Unix, `.zip` en Windows).
 3. Descarga `checksums.txt` y el asset; verifica el SHA-256 (obligatorio).
-4. Extrae `soit` del `tar.gz` sin escribir rutas del archivo.
+4. Extrae el binario (`soit`/`soit.exe`) sin escribir rutas inseguras.
 5. Resuelve symlinks del binario en ejecución y hace un rename atómico en el
    mismo directorio.
 
