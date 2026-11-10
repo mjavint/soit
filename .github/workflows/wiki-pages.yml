@@ -34,6 +34,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Fix site permissions
+        run: sudo chown -R "$(id -u):$(id -g)" _site
       - name: Build search index
         run: npx --yes pagefind@1.6.0 --site _site
       - uses: actions/upload-pages-artifact@v3
