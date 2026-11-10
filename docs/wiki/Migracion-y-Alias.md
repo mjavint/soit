@@ -1,41 +1,44 @@
 # Migración y alias
 
-SOIT reemplaza los scripts shell legacy sin cambiar los archivos originales.
-Esta página resume el mapa de migración, los alias de compatibilidad y los
-cambios de comportamiento que afectan a una infraestructura existente.
+> **Para quién es esta página:** equipos que vienen de flujos legacy basados
+> en scripts y necesitan saber qué comando usar hoy con SOIT.
 
-## Scripts legacy → SOIT
+SOIT sustituye los flujos operativos anteriores por un binario único, sin
+cambiar los archivos existentes de tu infraestructura. Esta página resume el
+mapa de migración, los alias de compatibilidad y los cambios de comportamiento
+que afectan a una infraestructura ya creada.
 
-| Legacy | SOIT |
+## Flujos legacy → SOIT
+
+| Flujo legacy | SOIT |
 | --- | --- |
-| `./manage.sh up` | `soit up` (o `soit infra` + `soit stack`) |
-| `./manage.sh down` | `soit down` |
-| `./manage.sh start` | `soit start` |
-| `./manage.sh stop` | `soit stop` |
-| `./manage.sh restart` | `soit restart` |
-| `./manage.sh ps` / `status` | `soit ps` (o `soit infra ps` + `soit stack ps`) |
-| `./manage.sh health` | `soit health` (o `soit infra/stack health`) |
-| `./manage.sh logs [stack]` | `soit logs [stack\|infra]` (o `soit stack/infra logs`) |
-| `./manage.sh pull` | `soit pull` (o `soit infra/stack pull`) |
-| `./manage.sh update` | `soit update` (o `soit infra/stack update`) |
-| `./manage.sh build` | `soit build` (o `soit infra/stack build`) |
-| `./manage.sh list` / `ls` | `soit stack list` / `soit instance list` |
-| `./manage.sh exec <stack> <svc> <cmd...>` | `soit stack exec <stack> <svc> -- <cmd...>` |
-| `./manage.sh infra <args...>` | `soit infra compose <args...>` |
-| `./manage.sh stack <name> <args...>` | `soit stack compose <name> <args...>` |
-| `./odoo-instance.sh <domain> --odoo-version <ver>` | `soit instance create <domain> --odoo-version <ver>` |
-| `./odoo-instance.sh renew [domain] --force` | `soit cert renew [domain]` |
-| `./odoo-instance.sh renew --dry-run` | `soit cert renew --simulate` |
-| `./odoo-instance.sh certs` | `soit cert list` / `soit cert status` |
-| `./restore.sh <zip> <db> [stack]` | `soit db restore <zip> --db <db> --stack <stack>` |
-| `./add-service-ssl.sh <domain> <host:port>` | `soit service expose <domain> --backend <host:port>` |
-| `./add-service-ssl.sh ... --websocket h:p` | `soit service expose ... --websocket h:p` |
-| `./add-service-ssl.sh ... --auth-basic` | `soit service expose ... --auth-basic` |
-| `./add-service-ssl.sh ... --shared-cert X` | `soit service expose ... --shared-cert X` |
+| Arranque general de infraestructura y stacks | `soit up` (o `soit infra up` + `soit stack up`) |
+| Apagado general | `soit down` |
+| Inicio general | `soit start` |
+| Parada general | `soit stop` |
+| Reinicio general | `soit restart` |
+| Estado general | `soit ps` (o `soit infra ps` + `soit stack ps`) |
+| Salud general | `soit health` (o `soit infra health` + `soit stack health`) |
+| Logs de infra/stacks | `soit logs [stack|infra]` (o `soit stack logs` / `soit infra logs`) |
+| Pull de imágenes | `soit pull` (o `soit infra pull` / `soit stack pull`) |
+| Actualización de imágenes | `soit update` (o `soit infra update` / `soit stack update`) |
+| Build de imágenes | `soit build` (o `soit infra build` / `soit stack build`) |
+| Listado de stacks/instancias | `soit stack list` / `soit instance list` |
+| Ejecutar un comando en un contenedor | `soit stack exec <stack> <svc> -- <cmd...>` |
+| Compose directo de infra | `soit infra compose <args...>` |
+| Compose directo de un stack | `soit stack compose <name> <args...>` |
+| Crear una instancia Odoo | `soit instance create <domain> --odoo-version <ver>` |
+| Renovar certificados | `soit cert renew [domain]` |
+| Simular renovación de certificados | `soit cert renew --simulate` |
+| Listar/ver certificados | `soit cert list` / `soit cert status` |
+| Restaurar backup Odoo | `soit db restore <zip> --db <db> --stack <stack>` |
+| Exponer un servicio con TLS | `soit service expose <domain> --backend <host:port>` |
+| Exponer servicio con websocket | `soit service expose ... --websocket h:p` |
+| Exponer servicio con basic auth | `soit service expose ... --auth-basic` |
+| Exponer servicio con certificado compartido | `soit service expose ... --shared-cert X` |
 
-Los scripts originales están fuera de este repositorio, en el workspace de
-infraestructura (`scripts/README-DEPRECATED.md`). No se eliminan ni se
-modifican.
+SOIT no depende de esos flujos anteriores: el binario contiene la lógica de
+operación, validación y diagnóstico.
 
 ## Alias de compatibilidad
 
@@ -74,20 +77,14 @@ Los alias de grupo: `stacks`, `infrastructure`, `instances`, `services`,
 
 ### `infra` vs `stack`
 
-Antes `soit stack up/down/start/stop/restart` operaban infra + stacks. Ahora
-`soit stack ...` es solo stacks y `soit infra ...` es solo infra; los alias
-de raíz (`soit up`, `soit down`, ...) mantienen el comportamiento agregado.
-`soit stack up/start/restart` exigen infra corriendo salvo `--with-infra`.
+`soit stack ...` opera solo stacks y `soit infra ...` solo infraestructura;
+los alias de raíz (`soit up`, `soit down`, ...) mantienen el comportamiento
+agregado. `soit stack up/start/restart` exigen infra corriendo salvo
+`--with-infra`.
 
 ### `odoo.conf`: `logfile`
 
-Antes, los stacks podían usar:
-
-```ini
-logfile = /var/log/odoo/odoo.log
-```
-
-Ahora los archivos nuevos usan:
+Los archivos nuevos usan:
 
 ```ini
 logfile = /dev/stdout
@@ -112,8 +109,6 @@ se ejecuta `instance create`; reinicia el stack para aplicarla.
 
 ### Inicialización de Odoo
 
-Antes, un fallo solo mostraba `exited with code 255`. Ahora:
-
 - La inicialización se ejecuta con `--logfile=/dev/stderr`.
 - SOIT captura la salida y resume la última línea significativa.
 - Ignora el aviso benigno `Can't find .pfb for face 'Courier'`.
@@ -122,19 +117,16 @@ Antes, un fallo solo mostraba `exited with code 255`. Ahora:
 
 ### Timer de certificados
 
-Antes, un cron fijo recargaba nginx a las 03:30 sin comprobar si había
-cambios. Ahora:
-
 - `soit cert install-timer` escribe `/etc/cron.d/soit-cert-reload`.
 - El timer llama a `soit cert reload-if-changed`.
 - Solo recarga nginx si un certificado cambió de `mtime`.
 - La frecuencia se ajusta con `--every-minutes` (15 por defecto).
 
-Si tienes el cron legacy, puedes eliminarlo después de instalar el nuevo:
+Si tienes un cron legacy, puedes retirarlo después de instalar el nuevo:
 
 ```bash
 sudo soit cert install-timer
-sudo rm -f /etc/cron.d/odoo-nginx-reload   # revisa antes de borrar
+# revisa y elimina el cron anterior solo si ya no lo necesitas
 ```
 
 ### Archivos gestionados
@@ -152,10 +144,9 @@ intencional para no pisar personalizaciones. Para migrar un archivo manual:
 2. Haz backup.
 3. Ejecuta con `--force` o añade el marcador.
 
-### `restore.sh`
+### Restore de bases de datos
 
-El restore legacy usaba un nombre fijo dentro del contenedor, pasaba
-`PGPASSWORD` por entorno/argv y ejecutaba `--clean --if-exists` siempre. SOIT:
+SOIT realiza el restore de forma segura y observable:
 
 - Hace streaming del dump por stdin.
 - Extrae a `.soit/tmp/restore-*`.
@@ -164,11 +155,10 @@ El restore legacy usaba un nombre fijo dentro del contenedor, pasaba
 - Sincroniza el filestore en Go.
 - No expone la contraseña.
 
-### `add-service-ssl.sh`
+### Exposición de servicios
 
-El script legacy añadía el prefijo `odoo-` al backend, escribía `.htpasswd` en
-una ruta no montada y duplicaba `set $backend`. SOIT usa el backend tal cual,
-escribe `nginx/conf.d/.htpasswd` y genera un vhost válido.
+`soit service expose` usa el backend tal cual, escribe el archivo de
+autenticación en la ruta correcta y genera un vhost válido.
 
 ## Checklist de migración
 
@@ -188,4 +178,4 @@ escribe `nginx/conf.d/.htpasswd` y genera un vhost válido.
 - [Primeros pasos](Instalacion-y-Primeros-Pasos)
 - [Configuración](Configuracion)
 - [TLS y certificados](TLS-y-Certificados)
-- [Novedades](Novedades)
+- [Notas de versión](Novedades)
