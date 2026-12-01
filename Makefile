@@ -15,7 +15,7 @@ LDFLAGS := -s -w \
 
 GO ?= go
 
-.PHONY: all build install test test-race cover vet lint vuln fmt tidy clean release-snapshot
+.PHONY: all build install test test-race cover vet lint vuln fmt tidy clean release-snapshot tag
 
 all: build
 
@@ -60,3 +60,15 @@ clean:
 release-snapshot:
 	@command -v goreleaser >/dev/null || { echo "goreleaser not installed: https://goreleaser.com/install/"; exit 1; }
 	goreleaser release --snapshot --clean
+# Usage: make tag TAG=v1.3.0 [MESSAGE="release notes"]
+# Creates an annotated tag and pushes it to origin.
+TAG ?=
+TAG_MESSAGE ?= Release $(TAG)
+
+
+tag:
+	@if [ -z "$(TAG)" ]; then echo "TAG is required: make tag TAG=vX.Y.Z"; exit 1; fi
+	@if git rev-parse "$(TAG)" >/dev/null 2>&1; then echo "Tag $(TAG) already exists"; exit 1; fi
+	git tag -a "$(TAG)" -m "$(TAG_MESSAGE)"
+	git push origin "$(TAG)"
+	@echo "Tagged and pushed $(TAG)"
