@@ -63,6 +63,7 @@ and 'soit stack exec' to run a command inside a service.`,
 		rt.newStackBackupCmd(),
 		rt.newStackExecCmd(),
 		rt.newStackComposeCmd(),
+		rt.newStackPasswdCmd(),
 	)
 	return cmd
 }
@@ -1250,4 +1251,77 @@ Use 'soit infra compose' for the infrastructure project.`,
 			return client.Compose(cmd.Context(), rest)
 		},
 	}
+}
+
+func (rt *Runtime) newStackPasswdCmd() *cobra.Command {
+	var (
+		password string
+		all      bool
+		only     []string
+	)
+	cmd := &cobra.Command{
+		Use:   "passwd [stack...]",
+		Short: "Update the Odoo admin (master) password hashed as Odoo stores it",
+		Long: `Update the Odoo administrator password for the selected stacks.
+
+The password is applied inside each stack container through Odoo's own
+'--update-admin-password' mechanism, so it is stored hashed exactly as Odoo
+establishes. Without arguments every stack is updated; pass stack names or
+--only to limit the operation. Use --all to make the intent explicit.
+
+The password is read from --password or, when empty, from
+SOIT_ODOO_ADMIN_PASSWD.`,
+		Example: `  soit stack passwd --password 'Secreta123!'
+  soit stack passwd odoo18c --password 'Secreta123!'
+  SOIT_ODOO_ADMIN_PASSWD='Secreta123!' soit stack passwd --all`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if password == "" {
+				password = os.Getenv("SOIT_ODOO_ADMIN_PASSWD")
+			}
+			if password == "" {
+				return ui.WithHints(
+					ui.Exitf(ui.ExitUsage, "a password is required"),
+					"pass --password or set SOIT_ODOO_ADMIN_PASSWD",
+				)
+			}
+			a, err := rt.app()
+			if err != nil {
+				return err
+			}
+			var stacks []infra.Stack
+			if len(args) == 0 && len(only) == 0 && !all {
+				stacks, err = a.Layout.Stacks()
+			} else {
+				stacks, err = rt.selectedStacks(mergeStackArgs(args, only))
+			}
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			var errs []error
+			for _, s := range stacks {
+				rt.UI.Step("stack %s", s.Name)
+				db := s.Database()
+				res, err := a.StackCompose(s).ExecCapture(ctx, compose.ExecOptions{
+					Service: "odoo",
+					TTY:     false,
+				}, []string{"odoo", "--config", "/etc/odoo/odoo.conf", "--update-admin-password=" + password, "-d", db})
+				if err != nil {
+					errs = append(errs, fmt.Errorf("%s: %w", s.Name, err))
+					continue
+				}
+				if res.ExitCode != 0 {
+					errs = append(errs, fmt.Errorf("%s: odoo exited %d: %s", s.Name, res.ExitCode, strings.TrimSpace(res.Stderr)))
+					continue
+				}
+				rt.UI.Success("%s: admin password updated", s.Name)
+			}
+			return errors.Join(errs...)
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&password, "password", "", "new admin (master) password")
+	f.BoolVar(&all, "all", false, "update every stack")
+	f.StringArrayVar(&only, "only", nil, "limit to these stacks (repeatable)")
+	return markMutating(cmd)
 }

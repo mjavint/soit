@@ -1178,3 +1178,22 @@ soit db restore <zip> --db <bd> --stack <s> --odoo-version <v> \
   --on-exists fail|skip|replace --filestore auto|skip \
   --prune-filestore --uid 101 --gid 101 --no-chown
 ```
+
+### 6.12 `soit stack passwd [stack...]`
+
+Actualiza la contraseña de administrador (master password) de Odoo para uno o todos los stacks. La contraseña se aplica dentro del contenedor mediante `--update-admin-password`, por lo que queda cifrada (hasheada) tal como la establece Odoo.
+
+**Sintaxis:** `soit stack passwd [stack...] [flags]`
+
+| Flag | Default | Descripción | Ejemplo |
+|---|---|---|---|
+| `--password string` | `""` | Nueva contraseña (o `SOIT_ODOO_ADMIN_PASSWD`). | `soit stack passwd --password 'Secreta123!'` |
+| `--all` | `false` | Actualiza todos los stacks. | `soit stack passwd --all` |
+| `--only stringArray` | `[]` | Limita a estos stacks (repetible). | `soit stack passwd --only odoo18c` |
+
+Ejemplos:
+```
+soit stack passwd --password 'Secreta123!'
+soit stack passwd odoo18c --password 'Secreta123!'
+SOIT_ODOO_ADMIN_PASSWD='Secreta123!' soit stack passwd --all
+```
