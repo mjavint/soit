@@ -145,9 +145,7 @@ jobs:
           version: latest
           args: release --clean
         env:
-          # Token with Contents:write on the PUBLIC distribution repo
-          GITHUB_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
-          # Optional: GITHUB_TOKEN for the private repo is not required for publishing
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Verify release artifacts
         shell: bash
