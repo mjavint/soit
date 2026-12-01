@@ -60,6 +60,7 @@ release:
   github:
     owner: mjavint
     name: soit
+  name_template: "{{.Tag}}"
   draft: false
   prerelease: auto
   footer: |
